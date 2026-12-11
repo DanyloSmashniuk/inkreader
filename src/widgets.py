@@ -94,7 +94,8 @@ class RowButton(Button):
         super().__init__(markup=True, halign='left', valign='middle',
                          background_normal='', background_down='',
                          background_color=(0, 0, 0, 0), **kw)
-        self.bind(size=lambda w, s: setattr(w, 'text_size', (s[0] - dp(12), s[1])))
+        self.bind(size=lambda w, s: setattr(w, 'text_size', (s[0] - dp(36), s[1])))
+        self.padding_x = dp(24)
 
 
 class Tile(Button):
@@ -396,13 +397,23 @@ class Handle(Widget):
         kw.setdefault('size_hint_y', None)
         kw.setdefault('height', dp(16))
         super().__init__(**kw)
-        with self.canvas:
-            Color(fg[0], fg[1], fg[2], 0.35)
-            self._r = RoundedRectangle(pos=self.pos, size=(dp(40), dp(4)), radius=[dp(2)])
-        self.bind(pos=self._upd, size=self._upd)
+        self.fg = fg
+        self._redraw()
 
-    def _upd(self, *_):
-        self._r.pos = (self.center_x - dp(20), self.y + dp(4))
+    def on_size(self, *_):
+        self._redraw()
+
+    def on_pos(self, *_):
+        self._redraw()
+
+    def _redraw(self):
+        if self.canvas is None or not hasattr(self, 'fg'):
+            return
+        self.canvas.clear()
+        with self.canvas:
+            Color(self.fg[0], self.fg[1], self.fg[2], 0.35)
+            RoundedRectangle(pos=(self.center_x - dp(20), self.y + dp(4)), size=(dp(40), dp(4)),
+                             radius=[dp(2)])
 
 
 def sheet_header(title, fg, bg, label, on_close, filled=False):
