@@ -9,7 +9,7 @@ from kivy.utils import escape_markup
 
 import notes
 from swipe import SwipeRow
-from widgets import BgBox, Rule, flat_button, make_scroll, scroll_by
+from widgets import BgBox, Rule, Segmented, flat_button, make_scroll, scroll_by
 
 ROW_H = dp(80)
 
@@ -63,16 +63,15 @@ class NotesMixin:
         lst = BoxLayout(orientation='vertical', size_hint_y=None)
         lst.bind(minimum_height=lst.setter('height'))
         scroll.add_widget(lst)
-        tabs = BoxLayout(size_hint_y=None, height=dp(46))
+        tabs = BoxLayout(size_hint_y=None, height=dp(64), padding=(dp(16), dp(10)))
         nav = BoxLayout(size_hint_y=None, height=dp(48))
         nav.add_widget(flat_button('Вгору', lambda: scroll_by(scroll, scroll.height * 0.9), fg))
         nav.add_widget(flat_button('Вниз', lambda: scroll_by(scroll, -scroll.height * 0.9), fg))
-        nav.add_widget(flat_button('Закрити', lambda: self._modal_popup.dismiss(), fg, bold=True))
         box = BoxLayout(orientation='vertical')
         for w in (tabs, Rule(color=(fg[0], fg[1], fg[2], 0.4), thick=1), scroll,
                   Rule(color=(fg[0], fg[1], fg[2], 0.4), thick=1), nav):
             box.add_widget(w)
-        popup = self.app.make_popup('Нотатки', box, (0.94, 0.88), closer=False)
+        popup = self.app.make_popup('Нотатки', box, (1, 0.88))
         state = {'tab': tab}
         group = []                                       # відкриті рядки зі свайпом
 
@@ -114,10 +113,9 @@ class NotesMixin:
             group.clear()
             tabs.clear_widgets()
             bms, hls = self.entry.get('bm', []), self.entry.get('hl', [])
-            for key, name, n in (('bm', 'Закладки', len(bms)), ('hl', 'Виділення', len(hls))):
-                mark = '[b]%s (%d)[/b]' if key == state['tab'] else '%s (%d)'
-                tabs.add_widget(flat_button(mark % (name, n), lambda k=key: switch(k), fg,
-                                            markup=True, font_size=sp(15)))
+            tabs.add_widget(Segmented(fg, bg, [('bm', 'Закладки · %d' % len(bms)),
+                                               ('hl', 'Виділення · %d' % len(hls))],
+                                      state['tab'], switch))
             items = bms if state['tab'] == 'bm' else hls
             if not items:
                 empty = ('Закладок ще немає.\nНатисни «Закладка» в меню (або клавішу B).'

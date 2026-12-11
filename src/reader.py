@@ -101,8 +101,7 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, PrefsMixin, MenuMix
         self.bottom_rule.set_color(fg)
         self.restyle_sel_bar(bg, fg)
         self.seek.set_color(fg)
-        for w in [self.back_btn, self.title_lbl, self.toc_btn] + list(self.btns.values()):
-            w.color = fg
+        self.title_lbl.color = fg
         self.foot_l.color = self.foot_r.color = (fg[0], fg[1], fg[2], 0.8)
         self._flash_c.rgba = (0, 0, 0, 1)
         self._refresh_menu_labels()
@@ -305,6 +304,8 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, PrefsMixin, MenuMix
         mode = counter.effective(self.app.prefs['counter'], bool(self.book.pagelist))
         self.foot_r.text = counter.footer(mode, self._counter_data(pct))
         self.entry['pct'] = pct
+        if self.menu_visible:
+            self._refresh_info()
 
     def _layout_foot(self):
         """Підписи внизу: назва розділу ліворуч, прогрес праворуч (довгий підпис — ширше місце)."""
@@ -382,6 +383,7 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, PrefsMixin, MenuMix
     def _seek_preview(self, v):
         n = len(self.pages)
         self.foot_r.text = '%d / %d  ·  %d%%' % (v + 1, n, int(round(100 * (v + 1) / n)))
+        self.info_r.text = '%d з %d' % (v + 1, n)
 
     def _seek_done(self, v):
         self._go(int(v), flash=False)

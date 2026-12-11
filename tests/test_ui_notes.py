@@ -85,7 +85,7 @@ def test_bookmark_toggle_persist_and_relayout(reading):
     assert app._on_key(None, 98) is True              # B знімає закладку
     assert not r.has_bookmark() and r.entry['bm'] == []
     r.show_menu(True)
-    assert r.btns['bookmark'].text.startswith('Закладка')
+    assert r.btns['bookmark'].filled is False
 
 
 def test_long_press_select_highlight_tap_unhighlight(reading):

@@ -77,3 +77,35 @@ class SettingsMixin:
         i = FLASH_CYCLE.index(p['flash_every']) if p['flash_every'] in FLASH_CYCLE else 0
         p['flash_every'] = FLASH_CYCLE[(i + 1) % len(FLASH_CYCLE)]
         self._apply()
+
+    def set_pref(self, key, value):
+        """Ставить значення налаштування одразу (без перебору по колу) і оновлює книгу."""
+        p = self.app.prefs
+        if key == 'font':
+            if not fonts.SERIF:
+                return
+            p['font'] = value
+            self._apply(relayout=True)
+        elif key == 'spacing':
+            p['spacing'] = value
+            self._apply(relayout=True)
+        elif key == 'margin':
+            p['margin'] = int(value)
+            self._apply(relayout=True)
+        elif key in ('bold', 'hyph'):
+            p[key] = bool(value)
+            self._apply(relayout=True)
+        elif key == 'justify':
+            p['justify'] = bool(value)
+            self._apply(rerender=True)
+        elif key == 'counter':
+            p['counter'] = value
+            self._layout_foot()
+            self._apply(rerender=True)
+        elif key == 'flash':
+            p['flash_every'] = int(value)
+            self._apply()
+        elif key in ('eink', 'theme'):
+            p[key] = bool(value) if key == 'eink' else value
+            self.app.restyle()
+            self.app.save_state()

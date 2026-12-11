@@ -6,11 +6,13 @@ import sys
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
 from kivy.effects.scroll import ScrollEffect
-from kivy.graphics import Color, Line, Rectangle, RenderContext, RoundedRectangle
+from kivy.graphics import Color, Ellipse, Line, Mesh, Rectangle, RenderContext, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.label import Label
+from kivy.uix.modalview import ModalView
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivy.utils import escape_markup, get_hex_from_color
@@ -124,6 +126,317 @@ class Tile(Button):
 
     def _press(self, _w, state):
         self._fill_c.a = 0.16 if state == 'down' else 0
+
+
+def _line_w():
+    return max(1.4, dp(1.7))
+
+
+def draw_icon(name, cx, cy, size, filled=False):
+    """Малює іконку лініями в поточному кольорі (Color має бути вже задано). Сітка 24×24, як в SVG."""
+    u = size / 24.0
+    x0, y0 = cx - size / 2.0, cy + size / 2.0
+
+    def P(*pts):
+        out = []
+        for i in range(0, len(pts), 2):
+            out += [x0 + pts[i] * u, y0 - pts[i + 1] * u]
+        return out
+    w = _line_w()
+    if name == 'back':
+        Line(points=P(15, 5, 8, 12, 15, 19), width=w, cap='round', joint='round')
+    elif name == 'list':
+        for a, b, y in ((4, 20, 6), (4, 20, 12), (4, 14, 18)):
+            Line(points=P(a, y, b, y), width=w, cap='round')
+    elif name == 'notes':
+        Line(points=P(6, 4, 15, 4, 18, 7, 18, 20, 6, 20), width=w, close=True, joint='round')
+        Line(points=P(9, 11, 15, 11), width=w, cap='round')
+        Line(points=P(9, 15, 15, 15), width=w, cap='round')
+    elif name == 'bookmark':
+        pts = P(7, 4, 17, 4, 17, 20, 12, 16, 7, 20)
+        if filled:
+            fan = P(12, 2) + [0, 0]
+            verts = []
+            for px, py in [(fan[0], fan[1])] + list(zip(pts[0::2], pts[1::2])) + [(pts[0], pts[1])]:
+                verts += [px, py, 0, 0]
+            Mesh(vertices=verts, indices=list(range(len(verts) // 4)), mode='triangle_fan')
+        Line(points=pts, width=w, close=True, joint='round')
+    elif name == 'aa':
+        Line(points=P(3, 19, 8, 6, 13, 19), width=w, cap='round', joint='round')
+        Line(points=P(5, 14, 11, 14), width=w, cap='round')
+        Line(points=P(15, 19, 18.5, 11, 22, 19), width=w, cap='round', joint='round')
+        Line(points=P(16.2, 16.5, 20.8, 16.5), width=w, cap='round')
+
+
+class IconTab(Button):
+    """Кнопка з іконкою (намальована лініями) і підписом під нею; без підпису іконка по центру."""
+
+    def __init__(self, fg, icon, text='', icon_size=None, **kw):
+        kw.setdefault('font_size', sp(12))
+        super().__init__(text=text, halign='center', valign='bottom', background_normal='',
+                         background_down='', background_color=(0, 0, 0, 0), color=fg, **kw)
+        self.fg, self.icon, self.filled = fg, icon, False
+        self.icon_size = icon_size or dp(26)
+        with self.canvas.before:
+            self._fill_c = Color(fg[0], fg[1], fg[2], 0)
+            self._fill = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(12)])
+        self.bind(pos=self._upd, size=self._upd, state=self._press)
+
+    def set_state(self, fg=None, icon=None, filled=None, text=None):
+        if fg is not None:
+            self.fg = fg
+            self.color = fg
+            self._fill_c.rgb = fg[:3]
+        if icon is not None:
+            self.icon = icon
+        if filled is not None:
+            self.filled = filled
+        if text is not None:
+            self.text = text
+        self._upd()
+
+    def _upd(self, *_):
+        self._fill.pos, self._fill.size = self.pos, self.size
+        self.text_size = (self.width, self.height - dp(8))
+        cy = self.top - dp(10) - self.icon_size / 2.0 if self.text else self.center_y
+        self.canvas.after.clear()
+        with self.canvas.after:
+            Color(*self.fg)
+            draw_icon(self.icon, self.center_x, cy, self.icon_size, self.filled)
+
+    def _press(self, _w, state):
+        self._fill_c.a = 0.16 if state == 'down' else 0
+
+
+class PillButton(Button):
+    """Кнопка-«пілюля»: суцільна (головна дія) або з рамкою (закрити)."""
+
+    def __init__(self, fg, bg, text, filled=False, **kw):
+        kw.setdefault('size_hint', (None, None))
+        kw.setdefault('size', (dp(104), dp(44)))
+        super().__init__(text=text, font_size=sp(15), bold=True, background_normal='',
+                         background_down='', background_color=(0, 0, 0, 0),
+                         color=bg if filled else fg, **kw)
+        self.fg, self.bg, self.filled = fg, bg, filled
+        with self.canvas.before:
+            self._fc = Color(fg[0], fg[1], fg[2], 1 if filled else 0)
+            self._fr = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(22)])
+        with self.canvas.after:
+            Color(fg[0], fg[1], fg[2], 1)
+            self._edge = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, dp(22)),
+                              width=dp(1.4))
+        self.bind(pos=self._upd, size=self._upd, state=self._press)
+
+    def _upd(self, *_):
+        self._fr.pos, self._fr.size = self.pos, self.size
+        self._edge.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(22))
+
+    def _press(self, _w, state):
+        if not self.filled:
+            self._fc.a = 0.14 if state == 'down' else 0
+
+
+class Segmented(BoxLayout):
+    """Ряд варіантів в одній рамці: вибраний залитий. Один дотик ставить значення."""
+
+    def __init__(self, fg, bg, options, value, on_pick, **kw):
+        kw.setdefault('size_hint_y', None)
+        kw.setdefault('height', dp(44))
+        super().__init__(orientation='horizontal', **kw)
+        self.fg, self.bg, self.options, self.value, self.on_pick = fg, bg, options, value, on_pick
+        self.segs = {}
+        n = len(options)
+        r = dp(12)
+        for i, (key, label) in enumerate(options):
+            rad = [r if i == 0 else 0, r if i == n - 1 else 0, r if i == n - 1 else 0,
+                   r if i == 0 else 0]
+            b = Button(text=label, font_size=sp(14), background_normal='', background_down='',
+                       background_color=(0, 0, 0, 0), color=fg, halign='center', valign='middle')
+            with b.canvas.before:
+                b._fc = Color(fg[0], fg[1], fg[2], 0)
+                b._fr = RoundedRectangle(pos=b.pos, size=b.size, radius=rad)
+            b.bind(pos=lambda w, v: setattr(w._fr, 'pos', v), size=self._sized)
+            b.bind(on_release=lambda _w, k=key: self._pick(k))
+            self.segs[key] = b
+            self.add_widget(b)
+        with self.canvas.after:
+            Color(fg[0], fg[1], fg[2], 1)
+            self._edge = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, r), width=dp(1.4))
+            self._sep_c = Color(fg[0], fg[1], fg[2], 0.35)
+            self._seps = [Line(points=[0, 0, 0, 0], width=1) for _ in range(n - 1)]
+        self.bind(pos=self._upd, size=self._upd)
+        self._paint()
+
+    def _sized(self, w, s):
+        w._fr.size = s
+        w.text_size = (s[0] - dp(4), s[1])
+
+    def _upd(self, *_):
+        self._edge.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(12))
+        for i, ln in enumerate(self._seps):
+            x = self.x + self.width * (i + 1) / len(self.options)
+            ln.points = [x, self.y + dp(8), x, self.top - dp(8)]
+
+    def _paint(self):
+        for key, b in self.segs.items():
+            on = key == self.value
+            b._fc.a = 1 if on else 0
+            b.color = self.bg if on else self.fg
+            b.bold = on
+
+    def set_value(self, key):
+        self.value = key
+        self._paint()
+
+    def _pick(self, key):
+        self.set_value(key)
+        self.on_pick(key)
+
+
+class Choice(BoxLayout):
+    """Segmented для кількох варіантів: більше чотирьох розкладаються на два ряди."""
+
+    def __init__(self, fg, bg, options, value, on_pick, **kw):
+        kw.setdefault('size_hint_y', None)
+        super().__init__(orientation='vertical', spacing=dp(8), **kw)
+        n = len(options)
+        rows = [options] if n <= 4 else [options[:(n + 1) // 2], options[(n + 1) // 2:]]
+        self.rows = [Segmented(fg, bg, r, value, self._pick) for r in rows]
+        self.on_pick, self.value = on_pick, value
+        for r in self.rows:
+            self.add_widget(r)
+        self.height = len(rows) * dp(44) + (len(rows) - 1) * dp(8)
+
+    def set_value(self, key):
+        self.value = key
+        for r in self.rows:
+            r.set_value(key)
+
+    def _pick(self, key):
+        self.set_value(key)
+        self.on_pick(key)
+
+
+class Toggle(Widget):
+    """Перемикач «увімкнено/вимкнено» (бігунок із заливкою)."""
+
+    def __init__(self, fg, bg, value, on_change, **kw):
+        kw.setdefault('size_hint', (None, None))
+        kw.setdefault('size', (dp(52), dp(30)))
+        super().__init__(**kw)
+        self.fg, self.bg, self.value, self.on_change = fg, bg, bool(value), on_change
+        self.bind(pos=self._draw, size=self._draw)
+        self._draw()
+
+    def _draw(self, *_):
+        self.canvas.clear()
+        h = self.height
+        with self.canvas:
+            Color(*self.fg)
+            if self.value:
+                RoundedRectangle(pos=self.pos, size=self.size, radius=[h / 2])
+            else:
+                Line(rounded_rectangle=(self.x, self.y, self.width, h, h / 2), width=dp(1.4))
+            kn = h - dp(8)
+            kx = self.right - dp(4) - kn if self.value else self.x + dp(4)
+            Color(*(self.bg if self.value else self.fg))
+            Ellipse(pos=(kx, self.y + dp(4)), size=(kn, kn))
+
+    def on_touch_down(self, t):
+        if self.collide_point(*t.pos):
+            t.grab(self)
+            return True
+        return False
+
+    def on_touch_up(self, t):
+        if t.grab_current is self:
+            t.ungrab(self)
+            if self.collide_point(*t.pos):
+                self.value = not self.value
+                self._draw()
+                self.on_change(self.value)
+            return True
+        return False
+
+
+class RoundCard(BoxLayout):
+    """Карта із заокругленими кутами й рамкою: аркуш знизу (кути лише зверху) або картка."""
+
+    def __init__(self, bg, fg, sheet=True, **kw):
+        super().__init__(**kw)
+        self.sheet = sheet
+        r = dp(20)
+        self._rad = [r, r, 0, 0] if sheet else [r] * 4
+        with self.canvas.before:
+            self._bc = Color(*bg)
+            self._br = RoundedRectangle(pos=self.pos, size=self.size, radius=self._rad)
+        with self.canvas.after:
+            self._ec = Color(*fg)
+            self._edge = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, r, r, r, r),
+                              width=dp(1.4))
+        self.bind(pos=self._upd, size=self._upd)
+
+    def recolor(self, bg, fg):
+        self._bc.rgba, self._ec.rgba = bg, fg
+
+    def _upd(self, *_):
+        self._br.pos, self._br.size = self.pos, self.size
+        r = dp(20)
+        if self.sheet:      # нижня межа за екраном: лінії знизу не видно
+            self._edge.rounded_rectangle = (self.x, self.y - dp(8), self.width, self.height + dp(8),
+                                            r, r, 0, 0)
+        else:
+            self._edge.rounded_rectangle = (self.x, self.y, self.width, self.height, r, r, r, r)
+
+
+class Handle(Widget):
+    """«Ручка» аркуша зверху."""
+
+    def __init__(self, fg, **kw):
+        kw.setdefault('size_hint_y', None)
+        kw.setdefault('height', dp(16))
+        super().__init__(**kw)
+        with self.canvas:
+            Color(fg[0], fg[1], fg[2], 0.35)
+            self._r = RoundedRectangle(pos=self.pos, size=(dp(40), dp(4)), radius=[dp(2)])
+        self.bind(pos=self._upd, size=self._upd)
+
+    def _upd(self, *_):
+        self._r.pos = (self.center_x - dp(20), self.y + dp(4))
+
+
+def sheet_header(title, fg, bg, label, on_close, filled=False):
+    """Ручка + рядок «заголовок ліворуч, кнопка праворуч» (спільний вигляд усіх аркушів)."""
+    box = BoxLayout(orientation='vertical', size_hint_y=None, height=dp(16) + dp(56))
+    box.add_widget(Handle(fg))
+    row = BoxLayout(size_hint_y=None, height=dp(56), padding=(dp(24), dp(6), dp(8), dp(6)))
+    lbl = Label(text=title, bold=True, color=fg, font_size=sp(18), halign='left', valign='middle')
+    lbl.bind(size=lambda w, s: setattr(w, 'text_size', s))
+    row.add_widget(lbl)
+    row.add_widget(PillButton(fg, bg, label, filled=filled, on_release=lambda *_: on_close()))
+    box.add_widget(row)
+    return box
+
+
+class ModalSheet(ModalView):
+    """Вікно-аркуш: знизу на всю ширину (sheet) або картка по центру. Те саме API, що в Popup."""
+
+    def __init__(self, title, content, fg, bg, bottom=0, sheet=True, height=0.88, **kw):
+        super().__init__(size_hint=(1, height) if sheet else (0.88, None),
+                         pos_hint={'x': 0, 'y': 0} if sheet else {'center_x': 0.5, 'center_y': 0.5},
+                         background='', background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.35),
+                         auto_dismiss=True, **kw)
+        self.content = content
+        card = RoundCard(bg, fg, sheet=sheet, orientation='vertical', padding=(0, 0, 0, bottom))
+        card.add_widget(sheet_header(title, fg, bg, 'Закрити', self.dismiss))
+        card.add_widget(Rule(color=(fg[0], fg[1], fg[2], 0.16), thick=1))
+        card.add_widget(content)
+        if not sheet:
+            card.size_hint_y = None
+            card.height = dp(230)
+            self.size_hint_y = None
+            self.height = dp(230)
+        self.add_widget(card)
 
 
 def _icon_path():

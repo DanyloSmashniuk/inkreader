@@ -16,16 +16,35 @@ def buttons(widget):
     return [w for w in widget.walk() if isinstance(w, Button)]
 
 
-def test_bottom_bar_is_one_row(reading):
+def test_bottom_bar_has_three_tabs_and_info(reading):
     app, r = reading
     r.show_menu(True)
-    assert set(r.btns) == {'minus', 'plus', 'bookmark', 'notes', 'settings'}
-    assert r.bottom_bar.height < 130 and r.btns['settings'].text == 'Налаштування'
-    assert r.btns['plus'].text.startswith('A+') and r.btns['notes'].text.startswith('Нотатки')
+    assert set(r.btns) == {'bookmark', 'toc', 'notes', 'settings'}
+    assert r.btns['toc'].text == 'Зміст' and r.btns['settings'].text == 'Вигляд'
+    assert r.btns['notes'].text.startswith('Нотатки')
+    assert r.info_r.text == '%d з %d' % (r.idx + 1, len(r.pages))
+    assert r.info_l.text
+    assert r.bottom_bar.height < 170 * 3 and r.top_bar.height < 60 * 3
 
 
-def sheet_tiles(r):
-    return [w for w in r.sheet.walk() if type(w).__name__ == 'Tile' and '[b]A' not in w.text]
+def segs(r, key):
+    """Сегментований вибір із вікна налаштувань за ключем (назва групи -> Choice)."""
+    names = {k: n for _g, k, n, _o, _v in r.pref_spec()}
+    for box in r.sheet.walk():
+        if type(box).__name__ == 'BoxLayout' and len(box.children) == 2:
+            lbl = [c for c in box.children if type(c).__name__ == 'Label']
+            if lbl and lbl[0].text == names[key]:
+                return [c for c in box.children if type(c).__name__ == 'Choice'][0]
+    raise AssertionError(key)
+
+
+def pick(choice, label):
+    for row in choice.rows:
+        for b in row.segs.values():
+            if b.text == label:
+                b.dispatch('on_release')
+                return
+    raise AssertionError(label)
 
 
 def test_settings_sheet_taps_and_keys(reading):
@@ -33,23 +52,44 @@ def test_settings_sheet_taps_and_keys(reading):
     start = app.prefs['margin']
     assert app._on_key(None, 115) is True                 # S відкриває панель
     assert r.sheet is not None
-    rows = r.pref_rows()
-    assert [x[0] for x in rows].count('Текст') == 6 and [x[0] for x in rows].count('Екран') == 4
-    tiles = sheet_tiles(r)
-    assert len(tiles) == len(rows)
-    tiles[2].dispatch('on_release')                       # «Поля»: значення змінилось, панель лишилась
-    assert app.prefs['margin'] != start and r.sheet is not None
-    assert MARGIN_NAMES[app.prefs['margin']] in tiles[2].text   # плитка показує нове значення
+    spec = r.pref_spec()
+    assert [x[0] for x in spec].count('Текст') == 6 and [x[0] for x in spec].count('Екран') == 4
+    target = 'широкі' if start != 2 else 'вузькі'
+    pick(segs(r, 'margin'), target)                       # «Поля»: значення змінилось, панель лишилась
+    assert MARGIN_NAMES[app.prefs['margin']] == target and r.sheet is not None
+    pick(segs(r, 'spacing'), '1.60')
+    assert app.prefs['spacing'] == 1.6
+    pick(segs(r, 'counter'), '%')
+    assert app.prefs['counter'] == 'pct'
     size = app.prefs['font_size']
     plus = [w for w in r.sheet.walk() if type(w).__name__ == 'Tile' and w.text == '[b]A+[/b]'][0]
     plus.dispatch('on_release')
     assert app.prefs['font_size'] == size + 2
     theme, old = app.prefs['theme'], r.sheet
-    tiles[7].dispatch('on_release')                       # «Тема»: палітра змінилась, панель перебудована
+    pick(segs(r, 'theme'), 'темна' if theme == 'light' else 'світла')   # палітра змінилась, панель перебудована
     tick(2)
     assert app.prefs['theme'] != theme and r.sheet is not None and r.sheet is not old
     assert app._on_key(None, 27) is True                  # Esc закриває
     assert r.sheet is None
+
+
+def test_toggle_hyphenation(reading):
+    app, r = reading
+    r.show_settings()
+    tick(6)
+    tg = [w for w in r.sheet.walk() if type(w).__name__ == 'Toggle'][0]
+    before = app.prefs['hyph']
+    from test_ui_smoke import drag
+    x, y = tg.to_window(tg.center_x, tg.center_y)
+    for sy in (1.0, 0.5, 0.0):
+        r._sheet_scroll.scroll_y = sy
+        tick(2)
+        x, y = tg.to_window(tg.center_x, tg.center_y)
+        if r._sheet_scroll.collide_point(x, y):
+            break
+    drag(x, y, x, y, steps=1)
+    tick(2)
+    assert app.prefs['hyph'] != before
 
 
 def test_settings_sheet_closes_by_tap_on_text_and_done(reading):
@@ -114,8 +154,8 @@ def test_old_page_pref_migrates(app, tmp_path):
     assert app.prefs['counter'] == 'pct'
 
 
-def test_every_settings_row_reacts_to_real_touch(shown, fb2_path):
-    """Справжній дотик по кожному рядку вікна «Налаштування» змінює саме його значення."""
+def test_every_settings_segment_reacts_to_real_touch(shown, fb2_path):
+    """Справжній дотик по сегменту вікна «Налаштування» змінює саме його значення."""
     from test_ui_smoke import drag
     app = shown
     app.add_book(fb2_path)
@@ -126,28 +166,26 @@ def test_every_settings_row_reacts_to_real_touch(shown, fb2_path):
     r.show_menu(True)
     tick(2)
     bx, by = r.btns['settings'].to_window(r.btns['settings'].center_x, r.btns['settings'].center_y)
-    drag(bx, by, bx, by, steps=1)                         # кнопка «Налаштування» в нижній панелі
+    drag(bx, by, bx, by, steps=1)                         # вкладка «Вигляд» у нижній панелі
     tick(3)
     assert r.sheet is not None
-    keys = [k for _g, k, *_ in r.pref_rows()]
-    for i, key in enumerate(keys):
-        if key in ('eink', 'theme', 'font'):              # палітра перебудовує панель; шрифт може бути єдиним
+    for _g, key, _n, options, value in r.pref_spec():
+        if options is None or key in ('eink', 'theme', 'font'):   # палітра перебудовує панель
             continue
-        tiles = sheet_tiles(r)
-        assert len(tiles) == len(keys)
-        before = {k: v for _g, k, _n, v, _a in r.pref_rows()}[key]
-        scr, tile = r._sheet_scroll, tiles[i]
-        for sy in (1.0, 0.75, 0.5, 0.25, 0.0):             # прокручуємо, доки плитка не стане видимою
+        want, label = next((v, lb) for v, lb in options if v != value)
+        btn = next(b for row in segs(r, key).rows for k, b in row.segs.items() if k == want)
+        scr = r._sheet_scroll
+        for sy in (1.0, 0.75, 0.5, 0.25, 0.0):             # прокручуємо, доки сегмент не стане видимим
             scr.scroll_y = sy
             tick(2)
-            if scr.collide_point(*tile.to_window(tile.center_x, tile.center_y)):
+            if scr.collide_point(*btn.to_window(btn.center_x, btn.center_y)):
                 break
-        x, y = tile.to_window(tile.center_x, tile.center_y)
+        x, y = btn.to_window(btn.center_x, btn.center_y)
         assert r.sheet.collide_point(x, y) and scr.collide_point(x, y), key
         drag(x, y, x, y, steps=1)
         tick(3)
-        after = {k: v for _g, k, _n, v, _a in r.pref_rows()}[key]
-        assert after != before, key
+        now = {k: v for _g, k, _n, _o, v in r.pref_spec()}[key]
+        assert now == want, (key, label)
 
 
 def test_settings_sheet_stays_above_system_bar(reading):
@@ -156,10 +194,8 @@ def test_settings_sheet_stays_above_system_bar(reading):
     r.show_settings()
     tick(2)
     assert r.sheet.y == 0 and r._sheet_pad.height == 120
-    tile = sheet_tiles(r)[0]
     scr = r._sheet_scroll
     assert scr.y >= 120 - 1                               # прокручуваний список починається над панеллю
-    assert tile.width > 0
     r.set_insets(0, 40, 0, 0)
     assert r._sheet_pad.height == 0
 
@@ -167,8 +203,30 @@ def test_settings_sheet_stays_above_system_bar(reading):
 def test_font_size_caption_fits(reading):
     app, r = reading
     r.show_settings()
-    tick(2)
+    tick(6)
     cap = [w for w in r.sheet.walk() if getattr(w, 'text', '') == 'Розмір'][0]
     cap.text_size = (None, None)                          # природна ширина слова без обмеження
     cap.texture_update()
-    assert cap.width >= cap.texture_size[0] + 4           # слово вміщується в один рядок
+    assert cap.width >= cap.texture_size[0] + 4
+
+
+def test_toc_and_message_are_sheets_with_close_button(reading):
+    app, r = reading
+    r.show_toc()
+    tick(3)
+    pop = r._modal_popup
+    close = [w for w in pop.walk() if getattr(w, 'text', '') == 'Закрити']
+    assert len(close) == 1
+    close[0].dispatch('on_release')
+    for _ in range(30):
+        tick(2)
+        if pop._window is None:
+            break
+    assert pop._window is None
+    app.message('Привіт', 'Текст повідомлення')
+    tick(2)
+    from kivy.core.window import Window
+    assert any(type(c).__name__ == 'ModalSheet' for c in Window.children)
+    for c in list(Window.children):
+        if type(c).__name__ == 'ModalSheet':
+            c.dismiss()

@@ -7,45 +7,53 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.utils import escape_markup
 
-from widgets import BgBox, RowButton, Rule, SeekBar, flat_button, make_scroll, scroll_by
+from widgets import BgBox, IconTab, RowButton, Rule, SeekBar, make_scroll
 
 
 class MenuMixin:
     """Примішується до ReaderScreen."""
 
     def _build_menu(self):
-        self.top_bar = BgBox(orientation='vertical', size_hint=(1, None), height=dp(54),
+        fg = (0, 0, 0, 1)
+        self.top_bar = BgBox(orientation='vertical', size_hint=(1, None), height=dp(57),
                              pos_hint={'top': 1})
-        row = BoxLayout(padding=(dp(4), 0))
-        self.back_btn = flat_button('‹ Бібліотека', self.leave, size_hint_x=None, width=dp(140))
+        row = BoxLayout(padding=(dp(4), dp(4)))
+        self.back_btn = IconTab(fg, 'back', size_hint_x=None, width=dp(52))
+        self.back_btn.bind(on_release=lambda *_: self.leave())
         self.title_lbl = Label(halign='center', valign='middle', shorten=True,
-                               shorten_from='right')
+                               shorten_from='right', bold=True, font_size=sp(16))
         self.title_lbl.bind(size=lambda w, s: setattr(w, 'text_size', s))
-        self.toc_btn = flat_button('Зміст', self.show_toc, size_hint_x=None, width=dp(90))
-        for w in (self.back_btn, self.title_lbl, self.toc_btn):
+        self.bm_btn = IconTab(fg, 'bookmark', size_hint_x=None, width=dp(52))
+        self.bm_btn.bind(on_release=lambda *_: self.toggle_bookmark())
+        for w in (self.back_btn, self.title_lbl, self.bm_btn):
             row.add_widget(w)
         self.top_rule = Rule()
         self.top_bar.add_widget(row)
         self.top_bar.add_widget(self.top_rule)
 
         self.bottom_bar = BgBox(orientation='vertical', size_hint=(1, None),
-                                height=dp(112), pos_hint={'x': 0, 'y': 0})
+                                height=dp(157), pos_hint={'x': 0, 'y': 0})
         self.bottom_rule = Rule()
+        info = BoxLayout(size_hint_y=None, height=dp(32), padding=(dp(20), dp(8), dp(20), 0))
+        self.info_l = Label(font_size=sp(13), halign='left', valign='middle', shorten=True,
+                            shorten_from='right')
+        self.info_r = Label(font_size=sp(13), halign='right', valign='middle',
+                            size_hint_x=None, width=dp(150))
+        for lb in (self.info_l, self.info_r):
+            lb.bind(size=lambda w, s: setattr(w, 'text_size', s))
+            info.add_widget(lb)
         self.seek = SeekBar(self._seek_done, self._seek_preview, size_hint_y=None,
                             height=dp(44))
-        row = BoxLayout(size_hint_y=None, height=dp(60))
-        self.btns = {}
-        spec = [('minus', 0.55, lambda: self.change_font(-2)),
-                ('plus', 0.55, lambda: self.change_font(2)),
-                ('bookmark', 1.1, self.toggle_bookmark),
-                ('notes', 1.5, self.show_notes),
-                ('settings', 1.4, self.show_settings)]
-        for key, weight, cb in spec:
-            b = flat_button('', cb, font_size=sp(12), size_hint_x=weight)
+        row = BoxLayout(size_hint_y=None, height=dp(68), padding=(dp(12), dp(4)), spacing=dp(8))
+        self.btns = {'bookmark': self.bm_btn}
+        for key, icon, label, cb in (('toc', 'list', 'Зміст', self.show_toc),
+                                     ('notes', 'notes', 'Нотатки', self.show_notes),
+                                     ('settings', 'aa', 'Вигляд', self.show_settings)):
+            b = IconTab(fg, icon, label)
+            b.bind(on_release=lambda _w, f=cb: f())
             self.btns[key] = b
             row.add_widget(b)
-        self.btns['settings'].text = 'Налаштування'
-        for w in (self.bottom_rule, self.seek, row):
+        for w in (self.bottom_rule, info, self.seek, row):
             self.bottom_bar.add_widget(w)
 
     def show_menu(self, show):
@@ -71,14 +79,28 @@ class MenuMixin:
                             for b in e.get('bm', ()))
 
     def _refresh_menu_labels(self):
-        p = self.app.prefs
-        b = self.btns
-        b['minus'].text = 'A−\n%d' % max(8, p['font_size'] - 2)
-        b['plus'].text = 'A+\n%d' % (p['font_size'] + 2)
-        b['bookmark'].text = 'Закладка\n%s' % ('зняти' if self.has_bookmark() else 'додати')
-        self._seek_marks()
+        fg = self.app.colors[1]
         e = self.entry or {}
-        b['notes'].text = 'Нотатки\n%d закл. · %d вид.' % (len(e.get('bm', ())), len(e.get('hl', ())))
+        self.bm_btn.set_state(fg=fg, filled=self.has_bookmark())
+        self.back_btn.set_state(fg=fg)
+        for k in ('toc', 'settings'):
+            self.btns[k].set_state(fg=fg)
+        n = len(e.get('bm', ())) + len(e.get('hl', ()))
+        self.btns['notes'].set_state(fg=fg, text='Нотатки · %d' % n if n else 'Нотатки')
+        self._seek_marks()
+        self._refresh_info()
+
+    def _refresh_info(self):
+        """Підпис над повзунком: розділ ліворуч, прогрес праворуч."""
+        if not self.pages or not self.book:
+            return
+        fg = self.app.colors[1]
+        self.info_l.color = self.info_r.color = (fg[0], fg[1], fg[2], 0.75)
+        ci = bisect_right(self.chap_blocks, self.page_pos[self.idx][0]) - 1
+        n = len(self.book.chapters)
+        name = self.chapter_at(self.page_pos[self.idx][0])
+        self.info_l.text = ('Розділ %d · %s' % (ci + 1, name) if n > 1 and ci >= 0 else name)
+        self.info_r.text = '%d з %d' % (self.idx + 1, len(self.pages))
 
     def show_toc(self):
         if not self.book:
@@ -87,15 +109,7 @@ class MenuMixin:
         scroll = make_scroll(fg)
         lst = BoxLayout(orientation='vertical', size_hint_y=None)
         lst.bind(minimum_height=lst.setter('height'))
-        box = BoxLayout(orientation='vertical')
-        box.add_widget(scroll)
-        nav = BoxLayout(size_hint_y=None, height=dp(48))
-        nav.add_widget(flat_button('Вгору', lambda: scroll_by(scroll, scroll.height * 0.9), fg))
-        nav.add_widget(flat_button('Вниз', lambda: scroll_by(scroll, -scroll.height * 0.9), fg))
-        nav.add_widget(flat_button('Закрити', lambda: self._modal_popup.dismiss(), fg, bold=True))
-        box.add_widget(Rule(color=(fg[0], fg[1], fg[2], 0.4), thick=1))
-        box.add_widget(nav)
-        popup = self.app.make_popup('Зміст', box, (0.94, 0.88), closer=False)
+        popup = self.app.make_popup('Зміст', scroll, (1, 0.8))
         chapters = self.book.chapters or [('Початок', 0)]
         ci = bisect_right(self.chap_blocks, self.page_pos[self.idx][0]) - 1 if self.pages else -1
         for i, (title, block) in enumerate(chapters):
@@ -105,7 +119,7 @@ class MenuMixin:
             b.bind(on_release=lambda _w, bl=block: (popup.dismiss(), self.go_to_block(bl),
                                                     self.show_menu(False)))
             lst.add_widget(b)
-            lst.add_widget(Rule(color=(fg[0], fg[1], fg[2], 0.4), thick=1))
+            lst.add_widget(Rule(color=(fg[0], fg[1], fg[2], 0.14), thick=1))
         scroll.add_widget(lst)
         self._modal_popup, self._modal_scroll = popup, scroll
         popup.bind(on_dismiss=lambda *_: setattr(self, '_modal_scroll', None))
