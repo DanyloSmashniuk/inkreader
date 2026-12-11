@@ -186,8 +186,8 @@ class LibraryScreen(Screen):
         content = BgBox(color=bg, padding=(dp(20), dp(10), dp(16), dp(10)), spacing=dp(16))
         content.add_widget(self._cover(entry, fg, dp(48), dp(72)))
         col = BoxLayout(orientation='vertical', spacing=dp(3))
-        title = ClampLabel(entry['title'], lines=2, bold=True, color=fg, font_size=sp(16),
-                           valign='bottom')
+        title = ClampLabel(entry['title'], lines=2, bold=True, color=fg, font_size=sp(15),
+                           valign='top')
         author = Label(text=escape_markup(entry.get('author') or '—'),
                        color=(fg[0], fg[1], fg[2], 0.7), font_size=sp(13), halign='left',
                        valign='top', size_hint_y=None, height=dp(20), shorten=True)
@@ -205,7 +205,7 @@ class LibraryScreen(Screen):
         content.add_widget(col)
         return SwipeRow(content, on_tap=lambda: self.app.open_entry(entry),
                         on_delete=lambda: self.app.remove_entry(entry), colors=(bg, fg),
-                        group=self.open_rows, height=dp(100))
+                        group=self.open_rows, height=dp(112))
 
 
 class _Card(Button, BoxLayout):
