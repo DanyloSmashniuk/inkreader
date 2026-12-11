@@ -14,7 +14,7 @@ from kivy.uix.widget import Widget
 from kivy.utils import escape_markup
 
 from swipe import SwipeRow
-from widgets import BgBox, IconTab, Pic, PillButton, Rule
+from widgets import BgBox, ClampLabel, IconTab, Pic, PillButton, Rule
 
 
 def plural_books(n):
@@ -168,8 +168,8 @@ class LibraryScreen(Screen):
         col = BoxLayout(orientation='vertical', spacing=dp(4))
         cap = Label(text='ПРОДОВЖИТИ', color=(fg[0], fg[1], fg[2], 0.65), font_size=sp(12),
                     halign='left', valign='top', size_hint_y=None, height=dp(18))
-        title = Label(text='[b]%s[/b]' % escape_markup(entry['title']), markup=True, color=fg,
-                      font_size=sp(17), halign='left', valign='middle', max_lines=2)
+        title = ClampLabel(entry['title'], lines=2, bold=True, color=fg, font_size=sp(17),
+                           valign='middle')
         sub = Label(text='%s  ·  %d%%' % (entry.get('author') or '—', entry.get('pct', 0)),
                     color=(fg[0], fg[1], fg[2], 0.75), font_size=sp(13), halign='left',
                     valign='middle', size_hint_y=None, height=dp(20), shorten=True)
@@ -186,8 +186,8 @@ class LibraryScreen(Screen):
         content = BgBox(color=bg, padding=(dp(20), dp(10), dp(16), dp(10)), spacing=dp(16))
         content.add_widget(self._cover(entry, fg, dp(48), dp(72)))
         col = BoxLayout(orientation='vertical', spacing=dp(3))
-        title = Label(text='[b]%s[/b]' % escape_markup(entry['title']), markup=True, color=fg,
-                      font_size=sp(16), halign='left', valign='bottom', max_lines=2)
+        title = ClampLabel(entry['title'], lines=2, bold=True, color=fg, font_size=sp(16),
+                           valign='bottom')
         author = Label(text=escape_markup(entry.get('author') or '—'),
                        color=(fg[0], fg[1], fg[2], 0.7), font_size=sp(13), halign='left',
                        valign='top', size_hint_y=None, height=dp(20), shorten=True)

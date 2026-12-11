@@ -266,3 +266,14 @@ def test_sheet_handle_is_centered(reading):
     tick(6)
     h = [w for w in r._modal_popup.walk() if type(w).__name__ == 'HandleBar'][0]
     assert abs(h.center_x - r._modal_popup.center_x) < 2 and h.width == 40
+
+
+def test_clamp_label_limits_lines():
+    from widgets import ClampLabel
+    text = 'Как построить машину. Автобиография величайшего конструктора «Формулы-1» ' * 3
+    lb = ClampLabel(text, lines=2, bold=True, font_size=20, size_hint=(None, None), size=(300, 60))
+    one = lb._height('Ay', 300)
+    assert lb._height(lb.text, 300) <= one * 2 + 1
+    assert lb.text.endswith('…') and lb.text.startswith('Как построить')
+    short = ClampLabel('Коротка назва', lines=2, size_hint=(None, None), size=(300, 60))
+    assert short.text == 'Коротка назва'
