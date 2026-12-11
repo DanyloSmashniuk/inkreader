@@ -101,40 +101,11 @@ class RowButton(Button):
         self.padding_x = dp(24)
 
 
-class ClampLabel(Label):
-    """Підпис, що переноситься максимум на `lines` рядків; зайве замінює «…» (у Kivy max_lines не працює)."""
-
-    def __init__(self, text, lines=2, **kw):
-        kw.setdefault('halign', 'left')
-        super().__init__(**kw)
-        self.full, self.lines = text, lines
-        self.bind(width=self._fit, font_size=self._fit)
-        self._fit()
-
-    def _height(self, text, width):
-        lb = CoreLabel(text=text, font_size=self.font_size, bold=self.bold, text_size=(width, None))
-        lb.refresh()
-        return lb.texture.height if lb.texture else 0
-
-    def _fit(self, *_):
-        w = self.width
-        if w <= 1:
-            self.text = self.full
-            return
-        self.text_size = (w, self.height if self.height > 1 else None)
-        one = self._height('Ay', w)
-        limit = one * self.lines + 1
-        if self._height(self.full, w) <= limit:
-            self.text = self.full
-            return
-        lo, hi = 0, len(self.full)
-        while lo < hi:                       # найдовший початок, що вміщується разом із «…»
-            mid = (lo + hi + 1) // 2
-            if self._height(self.full[:mid].rstrip() + '…', w) <= limit:
-                lo = mid
-            else:
-                hi = mid - 1
-        self.text = self.full[:lo].rstrip() + '…'
+def text_height(text, font_size, width, bold=False):
+    """Висота тексту (px), що переноситься по словах у ширину `width` (потрібно, щоб підігнати висоту рядка)."""
+    lb = CoreLabel(text=text, font_size=font_size, bold=bold, text_size=(max(1, width), None))
+    lb.refresh()
+    return lb.texture.height if lb.texture else 0
 
 
 class Tile(Button):

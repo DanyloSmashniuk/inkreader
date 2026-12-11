@@ -268,15 +268,21 @@ def test_sheet_handle_is_centered(reading):
     assert abs(h.center_x - r._modal_popup.center_x) < 2 and h.width == 40
 
 
-def test_clamp_label_limits_lines():
-    from widgets import ClampLabel
-    text = 'Как построить машину. Автобиография величайшего конструктора «Формулы-1» ' * 3
-    lb = ClampLabel(text, lines=2, bold=True, font_size=20, size_hint=(None, None), size=(300, 60))
-    one = lb._height('Ay', 300)
-    assert lb._height(lb.text, 300) <= one * 2 + 1
-    assert lb.text.endswith('…') and lb.text.startswith('Как построить')
-    short = ClampLabel('Коротка назва', lines=2, size_hint=(None, None), size=(300, 60))
-    assert short.text == 'Коротка назва'
+def test_library_titles_are_shown_in_full(shown, fb2_path):
+    from kivy.uix.label import Label
+    app = shown
+    app.add_book(fb2_path)
+    tick(2)
+    long_title = 'Как построить машину. Автобиография величайшего конструктора «Формулы-1» ' * 6
+    app.library[0]['title'] = long_title.strip()
+    app.show_library()
+    tick(4)
+    lib = app.library_screen
+    shown_titles = [w for w in lib.listbox.walk() if isinstance(w, Label) and w.text == long_title.strip()]
+    assert len(shown_titles) == 2                      # у картці «Продовжити» і в списку
+    assert all('…' not in w.text and w.height >= 3 * w.font_size for w in shown_titles)
+    row = [w for w in lib.listbox.children if hasattr(w, 'action')][0]
+    assert row.height > 112                            # рядок підлаштовано під довгу назву
 
 
 def test_selection_bar_pills_work_and_restyle(reading):
