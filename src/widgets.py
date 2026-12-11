@@ -271,7 +271,7 @@ class PillButton(Button):
             self._fc = Color(fg[0], fg[1], fg[2], 1 if filled else 0)
             self._fr = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(22)])
         with self.canvas.after:
-            Color(fg[0], fg[1], fg[2], 1)
+            self._edge_c = Color(fg[0], fg[1], fg[2], 1)
             self._edge = Line(rounded_rectangle=(self.x, self.y, self.width, self.height, dp(22)),
                               width=dp(1.4))
         self.bind(pos=self._upd, size=self._upd, state=self._press)
@@ -279,6 +279,12 @@ class PillButton(Button):
     def _upd(self, *_):
         self._fr.pos, self._fr.size = self.pos, self.size
         self._edge.rounded_rectangle = (self.x, self.y, self.width, self.height, dp(22))
+
+    def recolor(self, fg, bg):
+        self.fg, self.bg = fg, bg
+        self.color = bg if self.filled else fg
+        self._fc.rgba = (fg[0], fg[1], fg[2], 1 if self.filled else 0)
+        self._edge_c.rgba = fg
 
     def _press(self, _w, state):
         if not self.filled:

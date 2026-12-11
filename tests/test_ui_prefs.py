@@ -277,3 +277,22 @@ def test_clamp_label_limits_lines():
     assert lb.text.endswith('…') and lb.text.startswith('Как построить')
     short = ClampLabel('Коротка назва', lines=2, size_hint=(None, None), size=(300, 60))
     assert short.text == 'Коротка назва'
+
+
+def test_selection_bar_pills_work_and_restyle(reading):
+    from test_ui_notes import center, middle_words, press
+    app, r = reading
+    i = middle_words(r)
+    (x0, y0), (x2, y2) = center(r._words[i]), center(r._words[i + 2])
+    t = press(x0, y0, to=(x2, y2))
+    t.touch_up()
+    tick(2)
+    assert r.sel_bar.parent is not None
+    hl = r.sel_btns['hl']
+    assert type(hl).__name__ == 'PillButton' and hl.filled
+    app.prefs['theme'] = 'dark'
+    app.restyle()
+    tick(2)
+    assert list(hl.color)[:3] == list(app.colors[0])[:3]       # текст на суцільній кнопці — колір фону
+    hl.dispatch('on_release')
+    assert r.entry['hl'] and r.sel is None

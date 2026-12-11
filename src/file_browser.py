@@ -7,7 +7,7 @@ from kivy.uix.label import Label
 from kivy.utils import escape_markup, platform
 
 from book_loader import SUPPORTED_EXTS
-from widgets import RowButton, Rule, flat_button, make_scroll
+from widgets import IconTab, PillButton, RowButton, Rule, make_scroll
 
 
 def browse_books(app):
@@ -21,8 +21,8 @@ def browse_books(app):
 
     outer = BoxLayout(orientation='vertical', spacing=dp(6), padding=(dp(6), 0, dp(6), dp(6)))
     top = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(4))
-    up = flat_button('‹', lambda: go(os.path.dirname(state['path'])), fg,
-                     size_hint_x=None, width=dp(48), font_size='30sp')
+    up = IconTab(fg, 'back', size_hint_x=None, width=dp(48))
+    up.bind(on_release=lambda *_: go(os.path.dirname(state['path'])))
     where = Label(color=fg, halign='left', valign='middle', shorten=True,
                   shorten_from='left', font_size='15sp')
     where.bind(size=lambda w, sz: setattr(w, 'text_size', sz))
@@ -46,9 +46,12 @@ def browse_books(app):
                 places.append((letter + ':', letter + ':\\'))
     chips = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
     for label, d in places[:8]:
-        chips.add_widget(flat_button(label, lambda d=d: go(d), fg, font_size='15sp'))
+        chip = PillButton(fg, bg, label, size_hint=(1, None), height=dp(36))
+        chip.font_size = '14sp'
+        chip.bind(on_release=lambda _w, d=d: go(d))
+        chips.add_widget(chip)
     outer.add_widget(chips)
-    outer.add_widget(Rule(fg, 1))
+    outer.add_widget(Rule((fg[0], fg[1], fg[2], 0.16), 1))
 
     sv = make_scroll(fg)
     lst = BoxLayout(orientation='vertical', size_hint_y=None)
@@ -56,9 +59,6 @@ def browse_books(app):
     sv.add_widget(lst)
     outer.add_widget(sv)
     popup = app.make_popup('Обери книгу', outer, (1, 0.92))
-    outer.add_widget(Rule(fg, 1))
-    outer.add_widget(flat_button('Скасувати', popup.dismiss, fg,
-                                 size_hint_y=None, height=dp(48)))
 
     def size_text(n):
         for u in ('Б', 'КБ', 'МБ', 'ГБ'):
@@ -113,6 +113,6 @@ def browse_books(app):
             note('Тут немає книг і тек')
         sv.scroll_y = 1
 
-    fg_soft = (fg[0], fg[1], fg[2], 0.25)
+    fg_soft = (fg[0], fg[1], fg[2], 0.14)
     go(state['path'])
     popup.open()

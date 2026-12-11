@@ -12,7 +12,7 @@ from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 
 import notes
-from widgets import BgBox, Rule, flat_button
+from widgets import BgBox, PillButton, Rule, flat_button
 
 LONG_PRESS = 0.45        # с утримання до початку виділення
 TAP_SLACK = dp(6)        # наскільки поруч зі словом має бути дотик, щоб вважатися дотиком по ньому
@@ -26,16 +26,21 @@ class SelectionMixin:
 
     # ---------- панель дій
     def _build_sel_bar(self):
-        self.sel_bar = BgBox(orientation='vertical', size_hint=(1, None), height=dp(58),
+        self.sel_bar = BgBox(orientation='vertical', size_hint=(1, None), height=dp(69),
                              pos_hint={'x': 0, 'y': 0})
         self.sel_rule = Rule()
-        row = BoxLayout()
+        row = BoxLayout(padding=(dp(12), dp(8)), spacing=dp(8))
+        fg, bg = (0, 0, 0, 1), (1, 1, 1, 1)
         self.sel_btns = {
-            'copy': flat_button('Копіювати', self.copy_selection, font_size=sp(14)),
-            'hl': flat_button('Виділити', self.toggle_highlight, font_size=sp(14)),
-            'cancel': flat_button('Скасувати', self.clear_selection, font_size=sp(14)),
+            'copy': PillButton(fg, bg, 'Копіювати', size_hint=(1, 1)),
+            'hl': PillButton(fg, bg, 'Виділити', filled=True, size_hint=(1.5, 1)),
+            'cancel': flat_button('Скасувати', self.clear_selection, font_size=sp(14), size_hint_x=0.9),
         }
+        self.sel_btns['copy'].bind(on_release=lambda *_: self.copy_selection())
+        self.sel_btns['hl'].bind(on_release=lambda *_: self.toggle_highlight())
         for b in self.sel_btns.values():
+            if isinstance(b, PillButton):
+                b.font_size = sp(14)
             row.add_widget(b)
         self.sel_bar.add_widget(self.sel_rule)
         self.sel_bar.add_widget(row)
@@ -44,7 +49,10 @@ class SelectionMixin:
         self.sel_bar.set_bg(bg)
         self.sel_rule.set_color(fg)
         for b in self.sel_btns.values():
-            b.color = fg
+            if isinstance(b, PillButton):
+                b.recolor(fg, bg)
+            else:
+                b.color = fg
 
     # ---------- пошук слова
     def _nearest_word(self, x, y, slack=None):

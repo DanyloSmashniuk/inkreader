@@ -184,7 +184,9 @@ class LibraryScreen(Screen):
     def _row(self, entry, bg, fg):
         """Рядок книги: обкладинка, назва, автор, смужка прогресу; свайп ліворуч — «Видалити»."""
         content = BgBox(color=bg, padding=(dp(20), dp(10), dp(16), dp(10)), spacing=dp(16))
-        content.add_widget(self._cover(entry, fg, dp(48), dp(72)))
+        cover = self._cover(entry, fg, dp(48), dp(72))
+        cover.pos_hint = {'top': 1}
+        content.add_widget(cover)
         col = BoxLayout(orientation='vertical', spacing=dp(3))
         title = ClampLabel(entry['title'], lines=2, bold=True, color=fg, font_size=sp(15),
                            valign='top')
