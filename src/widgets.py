@@ -1,5 +1,6 @@
 """Загальні віджети Kivy: фон, лінії, кнопки, повзунок, картинки, кеш текстур слів."""
 import logging
+import math
 import os
 import sys
 
@@ -162,6 +163,15 @@ def draw_icon(name, cx, cy, size, filled=False):
                 verts += [px, py, 0, 0]
             Mesh(vertices=verts, indices=list(range(len(verts) // 4)), mode='triangle_fan')
         Line(points=pts, width=w, close=True, joint='round')
+    elif name == 'sun':
+        Line(circle=(cx, cy, 4.2 * u), width=w)
+        for k in range(8):
+            a = k * math.pi / 4
+            Line(points=[cx + 7.2 * u * math.cos(a), cy + 7.2 * u * math.sin(a),
+                         cx + 10 * u * math.cos(a), cy + 10 * u * math.sin(a)], width=w, cap='round')
+    elif name == 'plus':
+        Line(points=P(12, 5, 12, 19), width=w, cap='round')
+        Line(points=P(5, 12, 19, 12), width=w, cap='round')
     elif name == 'aa':
         Line(points=P(3, 19, 8, 6, 13, 19), width=w, cap='round', joint='round')
         Line(points=P(5, 14, 11, 14), width=w, cap='round')

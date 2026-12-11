@@ -230,3 +230,31 @@ def test_toc_and_message_are_sheets_with_close_button(reading):
     for c in list(Window.children):
         if type(c).__name__ == 'ModalSheet':
             c.dismiss()
+
+
+def test_library_hero_fab_and_plural(shown, fb2_path, epub_path):
+    from test_ui_smoke import drag
+
+    from library import plural_books
+    assert [plural_books(n) for n in (1, 2, 5, 11, 12, 21, 25)] == [
+        '1 книга', '2 книги', '5 книг', '11 книг', '12 книг', '21 книга', '25 книг']
+    app = shown
+    app.add_book(fb2_path)
+    app.add_book(epub_path)
+    tick(2)
+    app.show_library()
+    tick(4)
+    lib = app.library_screen
+    assert '2 книги' in lib.sub_lbl.text
+    assert any(type(w).__name__ == '_Card' for w in lib.listbox.walk())      # «Продовжити»
+    fab = lib.fab
+    x, y = fab.to_window(fab.center_x, fab.center_y)
+    assert fab.y >= 20 and 0 < x < app.sm.width
+    lib.set_insets(0, 20, 0, 90)
+    tick(3)
+    assert lib.fab.y >= 90
+    x, y = fab.to_window(fab.center_x, fab.center_y)
+    drag(x, y, x, y, steps=1)                             # кнопка «Додати книгу» відкриває вибір книги
+    tick(3)
+    from kivy.core.window import Window
+    assert any(type(c).__name__ == 'ModalSheet' for c in Window.children)
