@@ -145,7 +145,7 @@ class LibraryScreen(Screen):
     def _caption(self, text, fg):
         lbl = Label(text=text, color=(fg[0], fg[1], fg[2], 0.65), font_size=sp(12), halign='left',
                     valign='bottom', size_hint_y=None, height=dp(36))
-        lbl.bind(size=lambda w, s: setattr(w, 'text_size', (s[0] - dp(40), s[1])))
+        lbl.bind(size=lambda w, s: setattr(w, 'text_size', (s[0], s[1])))
         lbl.padding_x = dp(20)
         return lbl
 
@@ -169,7 +169,7 @@ class LibraryScreen(Screen):
         cap = Label(text='ПРОДОВЖИТИ', color=(fg[0], fg[1], fg[2], 0.65), font_size=sp(12),
                     halign='left', valign='top', size_hint_y=None, height=dp(18))
         title = Label(text='[b]%s[/b]' % escape_markup(entry['title']), markup=True, color=fg,
-                      font_size=sp(17), halign='left', valign='middle', shorten=True, max_lines=2)
+                      font_size=sp(17), halign='left', valign='middle', max_lines=2)
         sub = Label(text='%s  ·  %d%%' % (entry.get('author') or '—', entry.get('pct', 0)),
                     color=(fg[0], fg[1], fg[2], 0.75), font_size=sp(13), halign='left',
                     valign='middle', size_hint_y=None, height=dp(20), shorten=True)
@@ -187,7 +187,7 @@ class LibraryScreen(Screen):
         content.add_widget(self._cover(entry, fg, dp(48), dp(72)))
         col = BoxLayout(orientation='vertical', spacing=dp(3))
         title = Label(text='[b]%s[/b]' % escape_markup(entry['title']), markup=True, color=fg,
-                      font_size=sp(16), halign='left', valign='bottom', shorten=True, max_lines=2)
+                      font_size=sp(16), halign='left', valign='bottom', max_lines=2)
         author = Label(text=escape_markup(entry.get('author') or '—'),
                        color=(fg[0], fg[1], fg[2], 0.7), font_size=sp(13), halign='left',
                        valign='top', size_hint_y=None, height=dp(20), shorten=True)

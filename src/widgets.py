@@ -8,7 +8,9 @@ from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
 from kivy.effects.scroll import ScrollEffect
 from kivy.graphics import Color, Ellipse, Line, Mesh, Rectangle, RenderContext, RoundedRectangle
+from kivy.lang import Builder
 from kivy.metrics import dp, sp
+from kivy.properties import ListProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.floatlayout import FloatLayout
@@ -400,30 +402,32 @@ class RoundCard(BoxLayout):
             self._edge.rounded_rectangle = (self.x, self.y, self.width, self.height, r, r, r, r)
 
 
-class Handle(Widget):
-    """«Ручка» аркуша зверху."""
+Builder.load_string('''
+<HandleBar>:
+    canvas:
+        Color:
+            rgba: self.fg[0], self.fg[1], self.fg[2], 0.35
+        RoundedRectangle:
+            pos: self.x, self.center_y - dp(2)
+            size: self.width, dp(4)
+            radius: [dp(2)]
+''')
+
+
+class HandleBar(Widget):
+    fg = ListProperty([0, 0, 0, 1])
+
+
+class Handle(BoxLayout):
+    """«Ручка» аркуша зверху: смужка 40dp посередині."""
 
     def __init__(self, fg, **kw):
         kw.setdefault('size_hint_y', None)
         kw.setdefault('height', dp(16))
-        super().__init__(**kw)
-        self.fg = fg
-        self._redraw()
-
-    def on_size(self, *_):
-        self._redraw()
-
-    def on_pos(self, *_):
-        self._redraw()
-
-    def _redraw(self):
-        if self.canvas is None or not hasattr(self, 'fg'):
-            return
-        self.canvas.clear()
-        with self.canvas:
-            Color(self.fg[0], self.fg[1], self.fg[2], 0.35)
-            RoundedRectangle(pos=(self.center_x - dp(20), self.y + dp(4)), size=(dp(40), dp(4)),
-                             radius=[dp(2)])
+        super().__init__(orientation='horizontal', **kw)
+        self.add_widget(Widget())
+        self.add_widget(HandleBar(fg=list(fg), size_hint_x=None, width=dp(40)))
+        self.add_widget(Widget())
 
 
 def sheet_header(title, fg, bg, label, on_close, filled=False):

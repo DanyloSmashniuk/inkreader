@@ -258,3 +258,11 @@ def test_library_hero_fab_and_plural(shown, fb2_path, epub_path):
     tick(3)
     from kivy.core.window import Window
     assert any(type(c).__name__ == 'ModalSheet' for c in Window.children)
+
+
+def test_sheet_handle_is_centered(reading):
+    app, r = reading
+    r.show_toc()
+    tick(6)
+    h = [w for w in r._modal_popup.walk() if type(w).__name__ == 'HandleBar'][0]
+    assert abs(h.center_x - r._modal_popup.center_x) < 2 and h.width == 40
