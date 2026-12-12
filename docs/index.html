@@ -64,6 +64,8 @@ header .btn{padding:9px 20px;font-size:.92rem;white-space:nowrap}
 .dcard.me{border:2px solid var(--ink)}
 footer{padding-block:36px 56px;color:var(--muted);font-size:.92rem;display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between}
 footer a{color:var(--muted);text-underline-offset:3px}
+@media (max-width:520px){.brand{font-size:1.05rem;gap:8px}.brand img{width:30px;height:30px}header .btn{padding:8px 13px;font-size:.8rem}}
+@media (max-width:340px){.brand{font-size:0;gap:0}}
 @media (max-width:760px){.get{flex-direction:column}.get .btn{width:100%}.hero{grid-template-columns:minmax(0,1fr)}.tile,.tile.w3{grid-column:span 6}}
 </style>
 </head>
@@ -144,7 +146,7 @@ var LINKS = REPO.indexOf("USERNAME") === 0 ? { android: "", linux: "", windows: 
     hint.textContent=tips[os];var u=LINKS[os];
     if(u){
       btns[1].textContent='Завантажити для '+names[os];btns[1].href=u;
-      btns[0].textContent=innerWidth<520?'Завантажити':'Завантажити для '+names[os];btns[0].href=u;
+      btns[0].textContent='Завантажити для '+names[os];btns[0].href=u;
       var rest=others(os);also.innerHTML=rest?'Також: '+rest:''
     }else btns.forEach(function(b){lock(b,'Скоро')})
   }
