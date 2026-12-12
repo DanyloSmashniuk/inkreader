@@ -9,7 +9,7 @@
 
 [Завантажити](https://github.com/DanyloSmashniuk/inkreader/releases/latest) · [Сайт](https://DanyloSmashniuk.github.io/inkreader/)
 
-<img src="assets/screenshots/e-ink.png" width="19%" alt="Режим e-ink"> <img src="assets/screenshots/dark.png" width="19%" alt="Темна тема"> <img src="assets/screenshots/contents.png" width="19%" alt="Зміст"> <img src="assets/screenshots/menu.png" width="19%" alt="Меню"> <img src="assets/screenshots/library.png" width="19%" alt="Бібліотека">
+<img src="assets/screenshots/library.png" width="16%" alt="Бібліотека"> <img src="assets/screenshots/e-ink.png" width="16%" alt="Режим e-ink"> <img src="assets/screenshots/menu.png" width="16%" alt="Меню"> <img src="assets/screenshots/settings.png" width="16%" alt="Налаштування вигляду"> <img src="assets/screenshots/contents.png" width="16%" alt="Зміст"> <img src="assets/screenshots/dark.png" width="16%" alt="Темна тема">
 
 </div>
 
