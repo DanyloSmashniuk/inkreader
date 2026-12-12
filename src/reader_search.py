@@ -85,7 +85,9 @@ class SearchMixin:
         def jump(hit):
             popup.dismiss()
             self.go_to_pos((hit['b'], hit['o']))
+            self.found = (hit['b'], hit['o'], hit['e'])      # підсвічуємо знайдене на сторінці
             self.show_menu(False)
+            self.render()
 
         def row(hit):
             page = self._hit_page(hit) + 1

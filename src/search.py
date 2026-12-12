@@ -59,5 +59,5 @@ def find(blocks, query, limit=MAX_HITS):
                 post = cut.rstrip() + '…'
             elif de + CTX_AFTER * 2 < len(text):
                 post += '…'
-            hits.append({'b': b, 'o': s, 'pre': pre, 'm': ' '.join(text[ds:de].split()), 'post': post})
+            hits.append({'b': b, 'o': s, 'e': e, 'pre': pre, 'm': ' '.join(text[ds:de].split()), 'post': post})
     return hits, False

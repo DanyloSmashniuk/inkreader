@@ -256,3 +256,21 @@ def test_search_remembers_query_and_hotkey(reading):
     tick(2)
     assert r._search_ui['field'].input.text == 'Марта'
     assert r._search_ui['status'].text.startswith('Знайдено')
+
+
+def test_search_marks_found_word_until_page_turn(reading):
+    app, r = reading
+    r.show_search()
+    tick(2)
+    ui = r._search_ui
+    ui['field'].input.text = 'сургучем'
+    ui['run']()
+    rows = [w for w in ui['list'].children if hasattr(w, 'markup')]
+    rows[0].dispatch('on_release')
+    tick(3)
+    assert r.found is not None
+    marked = [w for i, w in enumerate(r._words) if r._mark(w[4], w[5], w[6], i) == 3]
+    assert marked and all('сургучем' in r.book.blocks[w[4]][1][w[5]:w[6]].lower() for w in marked)
+    r.prev_page()
+    tick(2)
+    assert r.found is None

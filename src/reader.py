@@ -25,7 +25,7 @@ from typeset import Geometry, justify_positions, typeset
 from widgets import PAGE_CH, BgFloat, Faces, Pic
 
 _TOKEN = re.compile(r'\S+')
-MARK_ALPHA = {1: 0.2, 2: 0.4}      # збережене виділення / поточне виділення
+MARK_ALPHA = {1: 0.2, 2: 0.4, 3: 0.3}   # збережене виділення / поточне / знайдене пошуком
 
 
 class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsMixin, MenuMixin,
@@ -67,6 +67,7 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsM
         self._pagination_key = None
         self._words = []              # слова поточної сторінки: (x0, y0, x1, y1, блок, від, до)
         self.sel = None               # виділення: діапазон індексів у _words
+        self.found = None             # знайдене пошуком: (блок, від, до); зникає при гортанні
         self._hl_idx = {}
         self._anchor = 0
 
@@ -129,6 +130,7 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsM
         self._pagination_key = None
         self.show_menu(False)
         self.clear_selection(render=False)
+        self.found = None
         self._rebuild_hl()
         self.apply_theme()
         self._schedule_paginate(0.05, (entry.get('block', 0), entry.get('off', 0)))
@@ -351,6 +353,9 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsM
         """0 — звичайне слово, 1 — збережене виділення, 2 — поточне виділення."""
         if self.sel and self.sel[0] <= n <= self.sel[1]:
             return 2
+        f = self.found
+        if f and f[0] == bi and a < f[2] and b > f[1]:
+            return 3
         return 1 if notes.overlaps(self._hl_idx, bi, a, b) else 0
 
     # ---------- гортання
@@ -359,6 +364,7 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsM
         if idx == self.idx:
             return
         self.clear_selection(render=False)
+        self.found = None
         self.idx = idx
         self.turns += 1
         p = self.app.prefs
