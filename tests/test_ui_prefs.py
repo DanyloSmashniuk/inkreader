@@ -361,3 +361,18 @@ def test_notes_markdown_export(reading, tmp_path, monkeypatch):
         f.unlink()
     r.export_notes()                                           # нічого експортувати — файл не створюється
     assert not list(tmp_path.glob('*.md'))
+
+
+def test_export_falls_back_to_app_folder_when_share_fails(reading, tmp_path, monkeypatch):
+    app, r = reading
+    monkeypatch.setattr(app, 'android', True, raising=False)
+    monkeypatch.setattr(type(app), 'user_data_dir', property(lambda s: str(tmp_path)))
+
+    def boom(title, text):
+        raise RuntimeError('нема «Поділитись»')
+    monkeypatch.setattr(app, '_android_share', boom, raising=False)
+    monkeypatch.setenv('HOME', '/proc/nonexistent')                  # як на телефоні: у домашню теку писати не можна
+    r.entry['bm'] = [{'b': 1, 'o': 0, 't': 0, 'txt': 'Фрагмент', 'ch': 'Глава 1', 'pct': 5}]
+    r.export_notes()
+    files = list((tmp_path / 'exports').glob('*.md'))
+    assert len(files) == 1 and 'Фрагмент' in files[0].read_text(encoding='utf-8')

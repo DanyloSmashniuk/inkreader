@@ -126,20 +126,27 @@ class InkReaderApp(AndroidMixin, App):
             self._set_volume_grab(self.sm.current == 'reader' and self.prefs.get('volkeys', True))
 
     def export_text(self, name, text):
-        """Android — «Поділитись»; ПК — файл у Документах (або домашній теці) і буфер обміну."""
+        """Android — «Поділитись»; ПК — файл у Документах (або домашній теці) і буфер обміну.
+        Якщо «Поділитись» недоступне, текст іде в буфер обміну і в теку застосунку."""
         from kivy.core.clipboard import Clipboard
+        shared_err = ''
         if self.android:
             try:
                 self._android_share(name, text)
                 return
             except Exception as e:  # noqa: BLE001 — jnius кидає різні Java-винятки
                 log.warning('«Поділитись» недоступне: %s', e)
-        home = os.path.expanduser('~')
-        folder = os.path.join(home, 'Documents')
-        folder = folder if os.path.isdir(folder) else home
+                shared_err = repr(e)
+        if self.android:
+            folder = os.path.join(self.user_data_dir, 'exports')     # у домашню теку Android писати не можна
+        else:
+            home = os.path.expanduser('~')
+            folder = os.path.join(home, 'Documents')
+            folder = folder if os.path.isdir(folder) else home
         safe = ''.join(c if c.isalnum() or c in ' ._-' else '_' for c in name).strip(' .') or 'notes'
         path = os.path.join(folder, safe + '.md')
         try:
+            os.makedirs(folder, exist_ok=True)
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(text)
         except OSError as e:
@@ -149,7 +156,10 @@ class InkReaderApp(AndroidMixin, App):
             Clipboard.copy(text)
         except Exception as e:  # noqa: BLE001 — буфер обміну залежить від системи
             log.debug('буфер обміну недоступний: %s', e)
-        self.message('Нотатки збережено', path)
+        extra = '\n\nТекст також у буфері обміну.'
+        if shared_err:
+            extra += '\n«Поділитись» недоступне: %s' % shared_err
+        self.message('Нотатки збережено', path + extra)
 
     def cycle_view(self):
         p = self.prefs

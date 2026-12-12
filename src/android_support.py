@@ -78,15 +78,18 @@ class AndroidMixin:
             log.warning('яскравість не змінено: %s', e)
 
     def _android_share(self, title, text):
-        """Системне «Поділитись» звичайним текстом (Telegram, Keep, пошта, файли…)."""
+        """Системне «Поділитись» звичайним текстом (Telegram, Keep, пошта, файли…).
+        Рядки передаємо як java.lang.String: інакше pyjnius плутається в перевантаженнях putExtra."""
         from jnius import autoclass
         Intent = autoclass('android.content.Intent')
+        JString = autoclass('java.lang.String')
         act = autoclass('org.kivy.android.PythonActivity').mActivity
-        it = Intent(Intent.ACTION_SEND)
-        it.setType('text/plain')
-        it.putExtra(Intent.EXTRA_SUBJECT, title)
-        it.putExtra(Intent.EXTRA_TEXT, text)
-        act.startActivity(Intent.createChooser(it, title))
+        it = Intent()
+        it.setAction(Intent.ACTION_SEND)
+        it.setType(JString('text/plain'))
+        it.putExtra(Intent.EXTRA_SUBJECT, JString(title))
+        it.putExtra(Intent.EXTRA_TEXT, JString(text))
+        act.startActivity(Intent.createChooser(it, JString(title)))
 
     def _system_insets(self):
         """(left, top, right, bottom) у пікселях: рядок стану, навігація, виріз екрана."""
