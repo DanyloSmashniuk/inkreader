@@ -118,3 +118,27 @@ def remove_highlight(entry, h):
 def hl_start(h):
     b, s, _e = h['seg'][0]
     return (b, s)
+
+
+# ----------------------------------------------------------------------- експорт
+
+def export_markdown(title, author, entry, chapter_of, now=None):
+    """Нотатки книги одним Markdown-текстом. chapter_of(блок) → назва розділу."""
+    day = time.strftime('%Y-%m-%d', time.localtime(now if now is not None else time.time()))
+    out = ['# %s' % (title or 'Без назви')]
+    if author:
+        out.append('*%s*' % author)
+    out.append('\nЕкспортовано з InkReader, %s.' % day)
+    bms, hls = entry.get('bm', []), entry.get('hl', [])
+    if bms:
+        out.append('\n## Закладки\n')
+        for b in bms:
+            ch = b.get('ch') or 'Початок'
+            out.append('- **%s** (%d%%): %s' % (ch, b.get('pct', 0), b.get('txt', '')))
+    if hls:
+        out.append('\n## Виділення\n')
+        for h in hls:
+            ch = chapter_of(h['seg'][0][0]) or 'Початок'
+            quote = '\n'.join('> ' + line for line in h['txt'].split('\n') if line)
+            out.append('%s\n>\n> — *%s*\n' % (quote, ch))
+    return '\n'.join(out).rstrip() + '\n'

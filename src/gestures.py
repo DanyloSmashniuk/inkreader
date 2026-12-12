@@ -2,6 +2,7 @@
 from kivy.core.window import Window
 from kivy.metrics import dp
 
+from config import VOLUME_KEYS
 from widgets import scroll_by
 
 
@@ -126,6 +127,9 @@ class GestureMixin:
                 Window.fullscreen = False
                 return True
             self.back()
+            return True
+        if key in VOLUME_KEYS and self.app.prefs.get('volkeys', True):
+            (self.next_page if VOLUME_KEYS[key] == 'up' else self.prev_page)()    # «+» вперед, «−» назад
             return True
         if key in (275, 274, 32, 281, 13, 271):
             self.next_page()

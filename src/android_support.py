@@ -39,6 +39,7 @@ class AndroidMixin:
             Clock.schedule_once(lambda dt: self._handle_intent(), 0.5)
         except ImportError as e:
             log.warning('відкриття з файлового менеджера недоступне: %s', e)
+        self.apply_brightness()
         try:                                   # екран не гасне під час читання
             from android.runnable import run_on_ui_thread
             from jnius import autoclass
@@ -50,6 +51,42 @@ class AndroidMixin:
             keep_on()
         except Exception as e:  # noqa: BLE001 — jnius кидає різні Java-винятки
             log.warning('не вдалося залишити екран увімкненим: %s', e)
+
+    def _set_volume_grab(self, flag):
+        """Клавіші гучності: true — віддаються застосунку (ReaderActivity), false — системі."""
+        try:
+            from jnius import autoclass
+            autoclass('org.inkreader.ReaderActivity').grabVolume = bool(flag)
+        except Exception as e:  # noqa: BLE001 — jnius кидає різні Java-винятки
+            log.warning('клавіші гучності не перемкнено: %s', e)
+
+    def _set_brightness(self, value):
+        """value 0.0–1.0 або -1 (як у системі) — лише для вікна застосунку."""
+        try:
+            from android.runnable import run_on_ui_thread
+            from jnius import autoclass
+
+            @run_on_ui_thread
+            def apply():
+                act = autoclass('org.kivy.android.PythonActivity').mActivity
+                win = act.getWindow()
+                lp = win.getAttributes()
+                lp.screenBrightness = float(value)
+                win.setAttributes(lp)
+            apply()
+        except Exception as e:  # noqa: BLE001 — jnius кидає різні Java-винятки
+            log.warning('яскравість не змінено: %s', e)
+
+    def _android_share(self, title, text):
+        """Системне «Поділитись» звичайним текстом (Telegram, Keep, пошта, файли…)."""
+        from jnius import autoclass
+        Intent = autoclass('android.content.Intent')
+        act = autoclass('org.kivy.android.PythonActivity').mActivity
+        it = Intent(Intent.ACTION_SEND)
+        it.setType('text/plain')
+        it.putExtra(Intent.EXTRA_SUBJECT, title)
+        it.putExtra(Intent.EXTRA_TEXT, text)
+        act.startActivity(Intent.createChooser(it, title))
 
     def _system_insets(self):
         """(left, top, right, bottom) у пікселях: рядок стану, навігація, виріз екрана."""

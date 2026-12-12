@@ -50,6 +50,7 @@ class InkReaderApp(AndroidMixin, App):
         self.library = []
         self._load_state()
         self.desktop = platform in ('linux', 'win', 'macosx')
+        self.android = platform == 'android'
         self.prefs.pop('win', None)     # старі версії зберігали розмір вікна — це могло виводити його за екран
         fonts.setup_fonts(self.user_data_dir)
 
@@ -114,6 +115,42 @@ class InkReaderApp(AndroidMixin, App):
         self.library_screen.refresh()
         self.reader.apply_theme()
 
+    # ---------- пристрій (Android): яскравість і клавіші гучності
+    def apply_brightness(self):
+        if self.android:
+            self._set_brightness(self.prefs.get('brightness', -1))
+
+    def update_volume_grab(self):
+        """Клавіші гучності належать читалці лише на екрані читання і лише якщо це ввімкнено."""
+        if self.android:
+            self._set_volume_grab(self.sm.current == 'reader' and self.prefs.get('volkeys', True))
+
+    def export_text(self, name, text):
+        """Android — «Поділитись»; ПК — файл у Документах (або домашній теці) і буфер обміну."""
+        from kivy.core.clipboard import Clipboard
+        if self.android:
+            try:
+                self._android_share(name, text)
+                return
+            except Exception as e:  # noqa: BLE001 — jnius кидає різні Java-винятки
+                log.warning('«Поділитись» недоступне: %s', e)
+        home = os.path.expanduser('~')
+        folder = os.path.join(home, 'Documents')
+        folder = folder if os.path.isdir(folder) else home
+        safe = ''.join(c if c.isalnum() or c in ' ._-' else '_' for c in name).strip(' .') or 'notes'
+        path = os.path.join(folder, safe + '.md')
+        try:
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write(text)
+        except OSError as e:
+            self.message('Не вдалося зберегти', str(e))
+            return
+        try:
+            Clipboard.copy(text)
+        except Exception as e:  # noqa: BLE001 — буфер обміну залежить від системи
+            log.debug('буфер обміну недоступний: %s', e)
+        self.message('Нотатки збережено', path)
+
     def cycle_view(self):
         p = self.prefs
         cur = (p['eink'], p['theme'])
@@ -138,6 +175,7 @@ class InkReaderApp(AndroidMixin, App):
     def show_library(self):
         self.library_screen.refresh()
         self.sm.current = 'library'
+        self.update_volume_grab()
         Window.clearcolor = self.colors[0]
 
     # ---------- книги
@@ -210,6 +248,7 @@ class InkReaderApp(AndroidMixin, App):
         entry['t'] = time.time()
         self.reader.open(entry, book)
         self.sm.current = 'reader'
+        self.update_volume_grab()
         Window.clearcolor = self.colors[0]
 
     def remove_entry(self, entry):

@@ -6,7 +6,7 @@ from kivy.uix.widget import Widget
 
 import counter
 import fonts
-from config import FLASH_CYCLE, MARGIN_NAMES, SPACINGS
+from config import BRIGHTNESS, FLASH_CYCLE, MARGIN_NAMES, SPACINGS
 from widgets import Choice, RoundCard, Rule, Tile, Toggle, make_scroll, sheet_header
 
 
@@ -23,7 +23,7 @@ class PrefsMixin:
         mode = counter.effective(p['counter'], has_pages)
         spacing = min(SPACINGS, key=lambda v: abs(v - p['spacing']))
         flash = p['flash_every'] if p['flash_every'] in FLASH_CYCLE else 0
-        return [
+        spec = [
             ('Текст', 'font', 'Шрифт', [('serif', 'із засічками'), ('sans', 'без засічок')],
              'serif' if p['font'] == 'serif' and fonts.SERIF else 'sans'),
             ('Текст', 'margin', 'Поля', [(i, n) for i, n in enumerate(MARGIN_NAMES)], p['margin']),
@@ -39,6 +39,14 @@ class PrefsMixin:
             ('Екран', 'counter', 'Підпис прогресу',
              [(m, counter.SHORT[m]) for m, _ in counter.COUNTERS if m != 'book' or has_pages], mode),
         ]
+        if self.app.android:                        # лише на телефоні: яскравість і клавіші гучності
+            bright = min(BRIGHTNESS, key=lambda v: abs(v - p.get('brightness', -1)))
+            spec.insert(len(spec) - 1, ('Екран', 'brightness', 'Яскравість',
+                                        [(v, 'авто' if v < 0 else '%d%%' % round(v * 100))
+                                         for v in BRIGHTNESS], bright))
+            spec.append(('Керування', 'volkeys', 'Гортати клавішами гучності (+ вперед, − назад)', None,
+                         bool(p.get('volkeys', True))))
+        return spec
 
     def show_settings(self):
         """Відкриває (або закриває, якщо вже відкрита) нижню панель налаштувань."""

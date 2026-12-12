@@ -105,6 +105,14 @@ class SettingsMixin:
         elif key == 'flash':
             p['flash_every'] = int(value)
             self._apply()
+        elif key == 'volkeys':
+            p['volkeys'] = bool(value)
+            self.app.update_volume_grab()
+            self.app.save_state()
+        elif key == 'brightness':
+            p['brightness'] = float(value)
+            self.app.apply_brightness()
+            self.app.save_state()
         elif key in ('eink', 'theme'):
             p[key] = bool(value) if key == 'eink' else value
             self.app.restyle()

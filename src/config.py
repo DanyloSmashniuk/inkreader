@@ -6,11 +6,14 @@ DATA_VERSION = 3                      # змінюється, коли міня�
 
 DEFAULT_PREFS = {'font_size': 20, 'theme': 'light', 'eink': True, 'font': 'serif',
                  'flash_every': 6, 'spacing': 1.3, 'margin': 1,
-                 'justify': True, 'hyph': True, 'bold': False, 'counter': 'book'}
+                 'justify': True, 'hyph': True, 'bold': False, 'counter': 'book',
+                 'volkeys': True, 'brightness': -1}
 SPACINGS = [1.15, 1.3, 1.45, 1.6]
 MARGINS = [0.03, 0.055, 0.085]
 MARGIN_NAMES = ['вузькі', 'середні', 'широкі']
 FLASH_CYCLE = [0, 1, 3, 6, 10, 20]
+BRIGHTNESS = [-1, 0.2, 0.4, 0.6, 0.8, 1.0]       # -1 — як у системі
+VOLUME_KEYS = {24: 'up', 25: 'down', 1073741952: 'up', 1073741953: 'down'}   # Android і SDL
 VIEWS = [(True, 'light'), (True, 'dark'), (False, 'light'), (False, 'dark')]
 
 

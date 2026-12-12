@@ -53,6 +53,17 @@ class NotesMixin:
         return {'b': b, 'o': o, 't': time.time(), 'txt': snippet or 'Ілюстрація',
                 'ch': self.chapter_at(b), 'pct': int(round(100 * (self.idx + 1) / len(self.pages)))}
 
+    def export_notes(self):
+        """Усі закладки й виділення книги — Markdown (на Android через «Поділитись»)."""
+        e = self.entry
+        if not e.get('bm') and not e.get('hl'):
+            self.app.message('Нотатки', 'Поки немає що експортувати.')
+            return
+        title = self.book.title or e.get('title') or 'book'
+        text = notes.export_markdown(title, e.get('author') or getattr(self.book, 'author', ''),
+                                     e, self.chapter_at)
+        self.app.export_text('%s — нотатки' % title, text)
+
     # ---------- список нотаток
     def show_notes(self, tab='bm'):
         if not self.book:
@@ -67,6 +78,7 @@ class NotesMixin:
         nav = BoxLayout(size_hint_y=None, height=dp(48))
         nav.add_widget(flat_button('Вгору', lambda: scroll_by(scroll, scroll.height * 0.9), fg))
         nav.add_widget(flat_button('Вниз', lambda: scroll_by(scroll, -scroll.height * 0.9), fg))
+        nav.add_widget(flat_button('Експорт .md', lambda: self.export_notes(), fg, bold=True))
         box = BoxLayout(orientation='vertical')
         for w in (tabs, Rule(color=(fg[0], fg[1], fg[2], 0.4), thick=1), scroll,
                   Rule(color=(fg[0], fg[1], fg[2], 0.4), thick=1), nav):

@@ -302,3 +302,62 @@ def test_selection_bar_pills_work_and_restyle(reading):
     assert list(hl.color)[:3] == list(app.colors[0])[:3]       # текст на суцільній кнопці — колір фону
     hl.dispatch('on_release')
     assert r.entry['hl'] and r.sel is None
+
+
+def test_volume_keys_turn_pages_plus_forward(reading):
+    from config import VOLUME_KEYS
+    app, r = reading
+    assert VOLUME_KEYS[24] == VOLUME_KEYS[1073741952] == 'up'
+    assert VOLUME_KEYS[25] == VOLUME_KEYS[1073741953] == 'down'
+    r._go(3, flash=False)
+    assert app._on_key(None, 24) is True and r.idx == 4       # «+» — вперед
+    assert app._on_key(None, 1073741953) is True and r.idx == 3   # «−» — назад
+    app.prefs['volkeys'] = False
+    app._on_key(None, 24)
+    assert r.idx == 3                                          # вимкнено — ігнорується
+
+
+def test_android_only_rows_and_volume_grab(reading, monkeypatch):
+    app, r = reading
+    assert 'brightness' not in [k for _g, k, *_ in r.pref_spec()]      # на ПК рядків немає
+    grabs, lights = [], []
+    monkeypatch.setattr(app, 'android', True, raising=False)
+    monkeypatch.setattr(app, '_set_volume_grab', grabs.append, raising=False)
+    monkeypatch.setattr(app, '_set_brightness', lights.append, raising=False)
+    keys = [k for _g, k, *_ in r.pref_spec()]
+    assert 'brightness' in keys and keys[-1] == 'volkeys'
+    app.update_volume_grab()
+    assert grabs[-1] is True                                   # екран читання — клавіші наші
+    r.set_pref('volkeys', False)
+    assert grabs[-1] is False and app.prefs['volkeys'] is False
+    r.set_pref('volkeys', True)
+    assert grabs[-1] is True
+    app.show_library()
+    assert grabs[-1] is False                                  # у бібліотеці гучність — системна
+    r.set_pref('brightness', 0.4)
+    assert lights[-1] == 0.4 and app.prefs['brightness'] == 0.4
+    r.set_pref('brightness', -1)
+    assert lights[-1] == -1
+
+
+def test_notes_markdown_export(reading, tmp_path, monkeypatch):
+    import notes
+    app, r = reading
+    e = r.entry
+    e['bm'] = [{'b': 1, 'o': 0, 't': 0, 'txt': 'Початок сторінки', 'ch': 'Глава 1', 'pct': 7}]
+    e['hl'] = [{'seg': [[2, 0, 5]], 'txt': 'Перший рядок\nДругий рядок', 't': 0}]
+    md = notes.export_markdown('Книга', 'Автор', e, lambda b: 'Розділ %d' % b, now=0)
+    assert md.startswith('# Книга\n*Автор*\n')
+    assert '## Закладки' in md and '- **Глава 1** (7%): Початок сторінки' in md
+    assert '## Виділення' in md and '> Перший рядок\n> Другий рядок\n>\n> — *Розділ 2*' in md
+    assert notes.export_markdown('K', '', {}, lambda b: '').count('##') == 0     # порожні розділи не друкуються
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setattr('os.path.expanduser', lambda p: str(tmp_path) if p == '~' else p)
+    r.export_notes()
+    files = list(tmp_path.glob('*.md'))
+    assert len(files) == 1 and 'Глава 1' in files[0].read_text(encoding='utf-8')
+    e['bm'], e['hl'] = [], []
+    for f in files:
+        f.unlink()
+    r.export_notes()                                           # нічого експортувати — файл не створюється
+    assert not list(tmp_path.glob('*.md'))
