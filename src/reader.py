@@ -18,6 +18,7 @@ from gestures import GestureMixin
 from reader_menu import MenuMixin
 from reader_notes import NotesMixin
 from reader_prefs import PrefsMixin
+from reader_search import SearchMixin
 from reader_settings import SettingsMixin
 from selection import SelectionMixin
 from typeset import Geometry, justify_positions, typeset
@@ -27,7 +28,8 @@ _TOKEN = re.compile(r'\S+')
 MARK_ALPHA = {1: 0.2, 2: 0.4}      # збережене виділення / поточне виділення
 
 
-class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, PrefsMixin, MenuMixin, SettingsMixin, Screen):
+class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsMixin, MenuMixin,
+                   SettingsMixin, Screen):
     """Екран читання: верстка, малювання сторінки, гортання. Меню, нотатки, виділення й жести — у міксинах."""
     FOOTER_H = dp(34)
     inset = (0, 0, 0, 0)          # l, t, r, b — системні панелі Android

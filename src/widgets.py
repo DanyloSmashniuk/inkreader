@@ -181,6 +181,9 @@ def draw_icon(name, cx, cy, size, filled=False):
     elif name == 'plus':
         Line(points=P(12, 5, 12, 19), width=w, cap='round')
         Line(points=P(5, 12, 19, 12), width=w, cap='round')
+    elif name == 'search':
+        Line(circle=(x0 + 10.5 * u, y0 - 10.5 * u, 6.5 * u), width=w)
+        Line(points=P(15.4, 15.4, 20.5, 20.5), width=w, cap='round')
     elif name == 'aa':
         Line(points=P(3, 19, 8, 6, 13, 19), width=w, cap='round', joint='round')
         Line(points=P(5, 14, 11, 14), width=w, cap='round')

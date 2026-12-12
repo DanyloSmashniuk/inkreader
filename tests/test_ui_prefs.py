@@ -19,7 +19,7 @@ def buttons(widget):
 def test_bottom_bar_has_three_tabs_and_info(reading):
     app, r = reading
     r.show_menu(True)
-    assert set(r.btns) == {'bookmark', 'toc', 'notes', 'settings'}
+    assert set(r.btns) == {'bookmark', 'search', 'toc', 'notes', 'settings'}
     assert r.btns['toc'].text == 'Зміст' and r.btns['settings'].text == 'Вигляд'
     assert r.btns['notes'].text.startswith('Нотатки')
     assert r.info_r.text == '%d з %d' % (r.idx + 1, len(r.pages))

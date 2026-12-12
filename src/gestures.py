@@ -152,6 +152,9 @@ class GestureMixin:
         if key == 98:                              # B: закладка поточної сторінки
             self.toggle_bookmark()
             return True
+        if key in (102, 47):                       # F або /: пошук по книзі
+            self.show_search()
+            return True
         if key == 110:                             # N: нотатки
             self.show_notes()
             return True

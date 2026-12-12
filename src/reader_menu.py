@@ -23,9 +23,11 @@ class MenuMixin:
         self.title_lbl = Label(halign='center', valign='middle', shorten=True,
                                shorten_from='right', bold=True, font_size=sp(16))
         self.title_lbl.bind(size=lambda w, s: setattr(w, 'text_size', s))
+        self.search_btn = IconTab(fg, 'search', size_hint_x=None, width=dp(52))
+        self.search_btn.bind(on_release=lambda *_: self.show_search())
         self.bm_btn = IconTab(fg, 'bookmark', size_hint_x=None, width=dp(52))
         self.bm_btn.bind(on_release=lambda *_: self.toggle_bookmark())
-        for w in (self.back_btn, self.title_lbl, self.bm_btn):
+        for w in (self.back_btn, self.title_lbl, self.search_btn, self.bm_btn):
             row.add_widget(w)
         self.top_rule = Rule()
         self.top_bar.add_widget(row)
@@ -45,7 +47,7 @@ class MenuMixin:
         self.seek = SeekBar(self._seek_done, self._seek_preview, size_hint_y=None,
                             height=dp(44))
         row = BoxLayout(size_hint_y=None, height=dp(68), padding=(dp(12), dp(4)), spacing=dp(8))
-        self.btns = {'bookmark': self.bm_btn}
+        self.btns = {'bookmark': self.bm_btn, 'search': self.search_btn}
         for key, icon, label, cb in (('toc', 'list', 'Зміст', self.show_toc),
                                      ('notes', 'notes', 'Нотатки', self.show_notes),
                                      ('settings', 'aa', 'Вигляд', self.show_settings)):
@@ -83,6 +85,7 @@ class MenuMixin:
         e = self.entry or {}
         self.bm_btn.set_state(fg=fg, filled=self.has_bookmark())
         self.back_btn.set_state(fg=fg)
+        self.search_btn.set_state(fg=fg)
         for k in ('toc', 'settings'):
             self.btns[k].set_state(fg=fg)
         n = len(e.get('bm', ())) + len(e.get('hl', ()))

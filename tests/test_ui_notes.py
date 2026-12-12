@@ -202,3 +202,57 @@ def test_bookmarks_marked_on_seek_bar(reading):
     r.show_menu(False)
     r.show_menu(True)
     assert len(r.seek.marks) == 1
+
+
+# ---------------------------------------------------------------- пошук
+
+def test_search_finds_and_jumps(reading):
+    app, r = reading
+    r.show_menu(True)
+    tick(2)
+    r.search_btn.dispatch('on_release')
+    tick(3)
+    ui = r._search_ui
+    ui['field'].input.text = 'сургучем'
+    ui['run']()
+    tick(2)
+    assert ui['status'].text.startswith('Знайдено: ')
+    rows = [w for w in ui['list'].children if hasattr(w, 'markup')]
+    assert rows and 'сургучем' in rows[0].text
+    hits, _ = r.run_search('сургучем')
+    last = hits[-1]
+    r._go(0, flash=False)
+    rows[0].dispatch('on_release')                  # останній збіг у книзі
+    tick(3)
+    lo, hi = r.page_range()
+    assert r.idx > 0 and lo <= (last['b'], last['o']) and (hi is None or (last['b'], last['o']) < hi)
+    assert r._modal_scroll is None and not r.menu_visible
+
+
+def test_search_empty_and_short(reading):
+    app, r = reading
+    r.show_search()
+    tick(2)
+    ui = r._search_ui
+    ui['field'].input.text = 'я'
+    ui['run']()
+    assert 'щонайменше' in ui['status'].text
+    ui['field'].input.text = 'абракадабраїєкс'
+    ui['run']()
+    assert ui['status'].text == 'Нічого не знайдено'
+
+
+def test_search_remembers_query_and_hotkey(reading):
+    app, r = reading
+    r._last_query = ''
+    r.show_search()
+    tick(2)
+    ui = r._search_ui
+    ui['field'].input.text = 'Марта'
+    ui['run']()
+    r._modal_popup.dismiss()
+    tick(2)
+    r.show_search()
+    tick(2)
+    assert r._search_ui['field'].input.text == 'Марта'
+    assert r._search_ui['status'].text.startswith('Знайдено')
