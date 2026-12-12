@@ -14,7 +14,8 @@ def test_case_insensitive_and_offsets():
     assert not cut
     text = BLOCKS[1][1].lower()
     assert [(h['b'], h['o']) for h in hits] == [(1, text.find('вишнев')), (1, text.rfind('вишнев'))]
-    assert hits[0]['m'] == 'Вишнев'
+    assert hits[0]['m'] == 'Вишневе'          # збіг у слові: показуємо слово цілим
+    assert hits[1]['m'] == 'вишневого'
 
 
 def test_skips_non_text_blocks():

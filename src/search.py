@@ -38,21 +38,26 @@ def find(blocks, query, limit=MAX_HITS):
             if len(hits) >= limit:
                 return hits, True
             s, e = m.start(), m.end()
-            pre = _flat(text, max(0, s - CTX_BEFORE * 2), s)
+            ds, de = s, e                                    # виділяємо ціле слово (інакше рядок рветься посеред слова)
+            while ds > 0 and text[ds - 1].isalnum():
+                ds -= 1
+            while de < len(text) and text[de].isalnum():
+                de += 1
+            pre = _flat(text, max(0, ds - CTX_BEFORE * 2), ds)
             if len(pre) > CTX_BEFORE:
                 cut = pre[-CTX_BEFORE:]
                 if pre[-CTX_BEFORE - 1] != ' ' and ' ' in cut:      # не обрізаємо слово посередині
                     cut = cut.split(' ', 1)[1]
                 pre = '…' + cut.lstrip()
-            elif s - CTX_BEFORE * 2 > 0:
+            elif ds - CTX_BEFORE * 2 > 0:
                 pre = '…' + pre
-            post = _flat(text, e, e + CTX_AFTER * 2)
+            post = _flat(text, de, de + CTX_AFTER * 2)
             if len(post) > CTX_AFTER:
                 cut = post[:CTX_AFTER]
                 if post[CTX_AFTER] != ' ' and ' ' in cut:
                     cut = cut.rsplit(' ', 1)[0]
                 post = cut.rstrip() + '…'
-            elif e + CTX_AFTER * 2 < len(text):
+            elif de + CTX_AFTER * 2 < len(text):
                 post += '…'
-            hits.append({'b': b, 'o': s, 'pre': pre, 'm': ' '.join(m.group(0).split()), 'post': post})
+            hits.append({'b': b, 'o': s, 'pre': pre, 'm': ' '.join(text[ds:de].split()), 'post': post})
     return hits, False
