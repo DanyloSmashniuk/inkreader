@@ -208,6 +208,7 @@ def test_bookmarks_marked_on_seek_bar(reading):
 
 def test_search_finds_and_jumps(reading):
     app, r = reading
+    _settle(r)
     r.show_menu(True)
     tick(2)
     r.search_btn.dispatch('on_release')
@@ -258,8 +259,17 @@ def test_search_remembers_query_and_hotkey(reading):
     assert r._search_ui['status'].text.startswith('Знайдено')
 
 
+def _settle(r):
+    """Дати спрацювати відкладеній перепагінації після add_book (0,05 с): вона повертає збережену позицію."""
+    time.sleep(0.15)
+    tick(3)
+    r.paginate(r.cur_pos())
+    tick(2)
+
+
 def test_search_marks_found_word_until_page_turn(reading):
     app, r = reading
+    _settle(r)
     r.show_search()
     tick(2)
     ui = r._search_ui
