@@ -28,7 +28,7 @@ jobs:
       PYTHONUNBUFFERED: "1"
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: Тег відповідає версії в buildozer.spec
@@ -38,7 +38,7 @@ jobs:
           if [ "$TAG" != "v$VERSION" ]; then
             echo "Тег $TAG не збігається з версією v$VERSION у buildozer.spec"; exit 1
           fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Inno Setup
@@ -54,7 +54,7 @@ jobs:
         run: |
           sha256sum InkReader-setup.exe > InkReader-setup.exe.sha256
           cat InkReader-setup.exe.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: InkReader-setup
           path: |
