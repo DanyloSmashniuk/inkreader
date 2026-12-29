@@ -13,7 +13,9 @@ p4a.branch = master
 orientation = portrait
 fullscreen = 0
 
-android.permissions = READ_EXTERNAL_STORAGE
+# Дозволів немає: книги відкриваються через системний вибір файлу (SAF) і content://,
+# усе читається з копії в теці застосунку. READ_EXTERNAL_STORAGE не потрібен.
+# android.permissions =
 android.manifest.intent_filters = assets/intent_filters.xml
 android.manifest.launch_mode = singleTask
 android.add_src = assets/java

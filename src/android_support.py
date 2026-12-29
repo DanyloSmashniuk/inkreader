@@ -26,12 +26,7 @@ class AndroidMixin:
         Clock.schedule_interval(self._apply_insets, 1.0)   # панелі можуть з'явитись/змінитись пізніше
 
     def _android_start(self):
-        """Запускається з on_start: дозволи, «Відкрити за допомогою», екран не гасне."""
-        try:
-            from android.permissions import Permission, request_permissions
-            request_permissions([Permission.READ_EXTERNAL_STORAGE])
-        except (ImportError, AttributeError) as e:
-            log.warning('запит дозволу на читання не виконано: %s', e)
+        """Запускається з on_start: «Відкрити за допомогою», екран не гасне (дозволів застосунок не просить)."""
         try:                                   # книга, відкрита з файлового менеджера
             from android import activity
             activity.bind(on_new_intent=lambda it: Clock.schedule_once(
