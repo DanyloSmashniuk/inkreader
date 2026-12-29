@@ -8,8 +8,10 @@ version = 0.2.0
 icon.filename = %(source.dir)s/icon.png
 presplash.filename = assets/presplash.png
 android.presplash_color = #E6E6E0
-requirements = python3,kivy==2.3.1,plyer,android
+requirements = python3,kivy==2.3.1,plyer==2.1.0,android
+# python-for-android зафіксовано на релізі v2026.05.09 (щоб чужі зміни master не потрапляли в реліз)
 p4a.branch = master
+p4a.commit = 58d21141f17c889bf8585f5665921d72028f8831
 orientation = portrait
 fullscreen = 0
 
@@ -26,6 +28,8 @@ android.minapi = 24
 android.ndk_api = 24
 android.archs = arm64-v8a
 android.accept_sdk_license = True
+# Реліз збираємо як APK (за замовчуванням buildozer робить .aab), підписаний власним ключем
+android.release_artifact = apk
 
 [buildozer]
 log_level = 2

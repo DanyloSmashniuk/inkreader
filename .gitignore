@@ -13,3 +13,11 @@ bin/
 .ruff_cache/
 *.spec
 *.spec
+
+# ключі підпису та паролі: ніколи не комітити
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.gpg
+.inkreader/

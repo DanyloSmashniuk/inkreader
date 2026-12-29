@@ -43,8 +43,13 @@ if [[ -z "$TAR_INPUT" ]]; then
     [[ -f "$f" ]] && { TAR_INPUT="$f"; break; }
   done
 fi
-[[ -n "$APK_INPUT" && -f "$APK_INPUT" ]] || die "APK не знайдено. Спочатку збудуй Android: buildozer android debug (очікується bin/*.apk), або передай шлях першим аргументом."
+[[ -n "$APK_INPUT" && -f "$APK_INPUT" ]] || die "APK не знайдено. Спочатку збудуй Android: ./scripts/build_android.sh (очікується bin/*-release.apk), або передай шлях першим аргументом."
 [[ -n "$TAR_INPUT" && -f "$TAR_INPUT" ]] || die "Linux-архів не знайдено. Виконай ./scripts/build_linux.sh та ./scripts/package_linux.sh або передай шлях другим аргументом."
+
+# Публікуємо лише підписану релізну збірку: debug-APK дозволяє дістатися до даних застосунку через USB-налагодження.
+case "$(basename "$APK_INPUT")" in
+  *debug*|*unsigned*) die "Це не релізна APK ($(basename "$APK_INPUT")). Збери підписану: ./scripts/build_android.sh" ;;
+esac
 
 # Захист від застарілих збірок: файли в релізі мають бути новішими за код.
 newest_src="$(find "$ROOT/src" -type f \( -name '*.py' -o -name '*.png' \) -printf '%T@\n' | sort -n | tail -n1)"
@@ -52,7 +57,7 @@ newest_src="${newest_src%.*}"
 stale() { [[ "$(stat -c %Y "$1")" -lt "$newest_src" ]]; }
 PROBLEMS=0
 if stale "$APK_INPUT"; then
-  printf '\033[1;31m✗\033[0m APK старіша за код у src/. Перезбери: buildozer android debug\n'; PROBLEMS=1
+  printf '\033[1;31m✗\033[0m APK старіша за код у src/. Перезбери: ./scripts/build_android.sh\n'; PROBLEMS=1
 else
   printf '\033[1;32m✓\033[0m APK новіша за код: %s\n' "$APK_INPUT"
 fi
@@ -77,6 +82,7 @@ if (( CHECK_ONLY )); then say "Перевірку завершено, нічог
 mkdir -p "$RELEASE_DIR"
 install -m 0644 "$APK_INPUT" "$RELEASE_DIR/InkReader.apk"
 install -m 0644 "$TAR_INPUT" "$RELEASE_DIR/InkReader-linux.tar.xz"
+( cd "$RELEASE_DIR" && sha256sum InkReader.apk InkReader-linux.tar.xz > SHA256SUMS && cat SHA256SUMS )
 
 # Оновлюємо тільки конкретні поля, які справді є у файлах цього проєкту.
 say "Налаштування посилань у README та сайті"
@@ -140,13 +146,18 @@ InkReader $VERSION: читалка EPUB і FB2 з режимом «електр�
 
 **Що нового:** оновлений інтерфейс (бібліотека, меню, налаштування, зміст), пошук по книзі, експорт нотаток у Markdown, перегортання клавішами гучності та регулювання яскравості на Android, новий сайт.
 
+${NOTES_EXTRA:-}
+
 **Android** (7.0+, arm64): завантажте \`InkReader.apk\`, відкрийте файл і дозвольте встановлення з цього джерела.
 **Linux** (x86_64): розпакуйте \`InkReader-linux.tar.xz\` і запустіть \`./install.sh\`.
+**Windows**: \`InkReader-setup.exe\` з'являється серед файлів релізу за кілька хвилин після публікації.
+
+**Перевірка файлів:** контрольні суми SHA-256 лежать у \`SHA256SUMS\` (Android, Linux) і \`InkReader-setup.exe.sha256\` (Windows). Перевірка: \`sha256sum -c SHA256SUMS\`.
 NOTES
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
-  gh release upload "$TAG" "$RELEASE_DIR/InkReader.apk" "$RELEASE_DIR/InkReader-linux.tar.xz" -R "$REPO" --clobber
+  gh release upload "$TAG" "$RELEASE_DIR/InkReader.apk" "$RELEASE_DIR/InkReader-linux.tar.xz" "$RELEASE_DIR/SHA256SUMS" -R "$REPO" --clobber
 else
-  gh release create "$TAG" "$RELEASE_DIR/InkReader.apk" "$RELEASE_DIR/InkReader-linux.tar.xz" \
+  gh release create "$TAG" "$RELEASE_DIR/InkReader.apk" "$RELEASE_DIR/InkReader-linux.tar.xz" "$RELEASE_DIR/SHA256SUMS" \
     -R "$REPO" --title "InkReader $VERSION" --notes-file "$NOTES_FILE"
 fi
 

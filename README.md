@@ -87,16 +87,17 @@ pip install -r requirements.txt
 ./scripts/package_linux.sh       # dist/InkReader-linux.tar.xz
 ```
 
-**Windows** (PyInstaller) збирається автоматично на GitHub Actions (`.github/workflows/windows.yml`) і потрапляє в реліз як інсталятор `InkReader-setup.exe` (Inno Setup, `scripts/installer.iss`). Локально на Windows те саме робить `scripts\build_windows.ps1` (для інсталятора потрібен Inno Setup 6).
+**Windows** (PyInstaller) збирається на GitHub Actions (`.github/workflows/windows.yml`) лише для тегів `v*` (тобто коли створюється реліз) і потрапляє в реліз як інсталятор `InkReader-setup.exe` разом із `InkReader-setup.exe.sha256`. Звичайні коміти в `main` інсталятор у релізі не змінюють. Повторно зібрати його для наявного тега можна вручну (Actions → windows-build → Run workflow). Локально на Windows те саме робить `scripts\build_windows.ps1` (для інсталятора потрібен Inno Setup 6).
 
 **Android** (buildozer, потрібні Linux, JDK 17 і Python 3.11 у venv). Збірка націлена на API 36 і NDK 28c, тобто відповідає вимогам Google Play (target API 36, вирівнювання 16 КБ):
 
 ```bash
 python3.11 -m venv ~/build311
-./scripts/build_android.sh       # ~/inkreader-apk/bin/*.apk
+./scripts/make-keystore.sh       # один раз: власний ключ підпису ~/.inkreader/release.keystore
+./scripts/build_android.sh       # ~/inkreader-apk/bin/*-release.apk (підписана власним ключем)
 ```
 
-Скрипт збирає в окремій теці, застосовує невеликий патч до python-for-android (обхід помилки встановлення android-коліс) і перевіряє вирівнювання бібліотек. Шлях до робочої теки має містити лише латиницю: інакше Java може не знайти файли. Налаштування лежать у [`buildozer.spec`](buildozer.spec).
+Скрипт збирає **релізну** APK без позначки debuggable (у debug-збірці дані застосунку доступні через USB-налагодження) і підписує її власним ключем. Ключ лежить поза репозиторієм і ніколи не комітиться (`.gitignore` ігнорує `*.keystore`). Збережи його зашифровану копію окремо: без нього оновлення, що встановлюються поверх попередніх, випускати не вийде. Скрипт також збирає в окремій теці, бере python-for-android із зафіксованого коміту (`p4a.commit` у `buildozer.spec`), застосовує невеликий патч до нього (обхід помилки встановлення android-коліс) і перевіряє підпис та вирівнювання бібліотек. Версії залежностей зафіксовано у `requirements*.txt` і `buildozer.spec`. Шлях до робочої теки має містити лише латиницю: інакше Java може не знайти файли. Налаштування лежать у [`buildozer.spec`](buildozer.spec).
 
 ## Структура
 

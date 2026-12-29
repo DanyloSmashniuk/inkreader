@@ -1,13 +1,22 @@
 name: windows-build
-# Збирає InkReader для Windows і додає інсталятор InkReader-setup.exe до релізу v<версія з buildozer.spec>.
+# Збирає InkReader для Windows і додає інсталятор InkReader-setup.exe (+ його SHA-256) до релізу.
+# Запускається ЛИШЕ для тегів v* (створення релізу) або вручну для вже існуючого тега:
+# звичайні коміти в main інсталятор у релізі не змінюють, тож у реліз потрапляє тільки код із тега.
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['src/**', 'scripts/build_windows.ps1', 'scripts/installer.iss', '.github/workflows/windows.yml', 'buildozer.spec']
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Тег релізу, для якого (пере)зібрати інсталятор, напр. v0.2.0"
+        required: true
 
 permissions:
   contents: write
+
+concurrency:
+  group: windows-build-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -17,8 +26,18 @@ jobs:
       # На віртуальній машині немає відеокарти: Kivy під час збірки має працювати через ANGLE (програмний OpenGL ES)
       KIVY_GL_BACKEND: angle_sdl2
       PYTHONUNBUFFERED: "1"
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Тег відповідає версії в buildozer.spec
+        shell: bash
+        run: |
+          VERSION=$(grep -E '^version *=' buildozer.spec | head -1 | sed -E 's/^version *= *//' | tr -d '\r ')
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "Тег $TAG не збігається з версією v$VERSION у buildozer.spec"; exit 1
+          fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -29,21 +48,30 @@ jobs:
         shell: pwsh
         timeout-minutes: 20
         run: ./scripts/build_windows.ps1
+      - name: Контрольна сума SHA-256
+        shell: bash
+        working-directory: dist
+        run: |
+          sha256sum InkReader-setup.exe > InkReader-setup.exe.sha256
+          cat InkReader-setup.exe.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: InkReader-setup
-          path: dist/InkReader-setup.exe
+          path: |
+            dist/InkReader-setup.exe
+            dist/InkReader-setup.exe.sha256
       - name: Додати до релізу
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(grep -E '^version *=' buildozer.spec | head -1 | sed -E 's/^version *= *//' | tr -d '\r ')
-          TAG="v$VERSION"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/InkReader-setup.exe --clobber
-            gh release delete-asset "$TAG" InkReader-windows.zip -y 2>/dev/null || true
-            echo "Завантажено в реліз $TAG"
-          else
-            echo "Релізу $TAG ще немає: архів лише в артефактах цього запуску"
-          fi
+          # Реліз створюється разом із тегом; чекаємо його появи (до 10 хвилин)
+          for i in $(seq 1 60); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            echo "Чекаємо на реліз $TAG ($i/60)"; sleep 10
+          done
+          gh release view "$TAG" >/dev/null 2>&1 || { echo "Релізу $TAG немає"; exit 1; }
+          # --clobber лише для повторного запуску того самого тега
+          gh release upload "$TAG" dist/InkReader-setup.exe dist/InkReader-setup.exe.sha256 --clobber
+          gh release delete-asset "$TAG" InkReader-windows.zip -y 2>/dev/null || true
+          echo "Завантажено в реліз $TAG"
