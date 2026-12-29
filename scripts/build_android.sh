@@ -100,8 +100,12 @@ if [ "$MODE" = release ]; then
   fi
   echo "  debuggable: ні"
   if [ -n "$APKSIGNER" ]; then
-    "$APKSIGNER" verify --print-certs "$APK" | grep -E "^(Verifies|Signer #1 certificate (DN|SHA-256))" | sed 's/^/  /'
-    "$APKSIGNER" verify --print-certs "$APK" | grep -qi "Android Debug" && { echo "ПОМИЛКА: підпис debug-ключем"; exit 1; }
+    SIGN_OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1) || {
+      echo "ПОМИЛКА: підпис APK не пройшов перевірку:"; echo "$SIGN_OUT"; exit 1; }
+    echo "$SIGN_OUT" | grep -E "^(Verifies|Verified using v[0-9.]+ scheme.*true)|Signer: certificate (DN|SHA-256 digest)" | sed 's/^/  /' || true
+    if echo "$SIGN_OUT" | grep -qi "Android Debug"; then
+      echo "ПОМИЛКА: підпис debug-ключем"; exit 1
+    fi
   else
     echo "  (apksigner не знайдено: підпис не перевірено)"
   fi
