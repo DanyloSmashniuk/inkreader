@@ -26,6 +26,41 @@ log = logging.getLogger(__name__)
 
 SUPPORTED_EXTS = ('.epub', '.fb2', '.zip')
 
+# Захист від «архівних бомб»: маленький файл, що розпаковується в сотні МБ.
+MAX_ENTRY_BYTES = 40 * 1024 * 1024     # один файл усередині архіву
+MAX_PLAIN_FB2_BYTES = 40 * 1024 * 1024  # звичайний (нестиснений) .fb2
+MAX_ZIP_ENTRIES = 20000                # кількість файлів в архіві
+
+
+class BookTooLarge(ValueError):
+    """Книга або її частина завелика для безпечного розбору."""
+
+
+def _zread(z, name, limit=None):
+    """z.read(name), але з перевіркою розміру ДО розпакування.
+
+    Заявлений у заголовку розмір може збрехати, тому читаємо ще й з жорстким
+    обмеженням: більше за limit байтів у пам'ять не потрапить.
+    """
+    limit = MAX_ENTRY_BYTES if limit is None else limit
+    info = z.getinfo(name)
+    if info.file_size > limit:
+        raise BookTooLarge(
+            f'«{name}» завеликий ({info.file_size // (1024 * 1024)} МБ)')
+    with z.open(info) as f:
+        data = f.read(limit + 1)
+    if len(data) > limit:
+        raise BookTooLarge(f'«{name}» завеликий')
+    return data
+
+
+def _open_zip(path):
+    z = zipfile.ZipFile(path)
+    if len(z.infolist()) > MAX_ZIP_ENTRIES:
+        z.close()
+        raise BookTooLarge('В архіві забагато файлів')
+    return z
+
 
 class Book:
     def __init__(self, title='', author=''):
@@ -216,8 +251,9 @@ def _zip_read(z, names, base, href):
     full = posixpath.normpath(posixpath.join(base, href))
     if full in names:
         try:
-            return full, z.read(full)
-        except (KeyError, OSError, RuntimeError, zipfile.BadZipFile) as e:
+            return full, _zread(z, full)
+        except (KeyError, OSError, RuntimeError, zipfile.BadZipFile,
+                BookTooLarge) as e:
             log.warning('не вдалося прочитати %s з архіву: %s', full, e)
     return full, None
 
@@ -333,8 +369,8 @@ def _epub_pagelist(z, names, base, manifest, file_start, anchors):
 
 
 def _parse_epub(path, img_dir=None):
-    z = zipfile.ZipFile(path)
-    container = ET.fromstring(z.read('META-INF/container.xml'))
+    z = _open_zip(path)
+    container = ET.fromstring(_zread(z, 'META-INF/container.xml'))
     opf_path = None
     for el in container.iter():
         if _local(el.tag) == 'rootfile' and el.get('full-path'):
@@ -342,7 +378,7 @@ def _parse_epub(path, img_dir=None):
             break
     if not opf_path:
         raise ValueError('Некоректний EPUB: немає OPF')
-    opf = ET.fromstring(z.read(opf_path))
+    opf = ET.fromstring(_zread(z, opf_path))
 
     book = Book()
     manifest = {}
@@ -524,15 +560,17 @@ def _parse_fb2_bytes(data, img_dir=None):
 
 
 def _parse_fb2(path, img_dir=None):
+    if os.path.getsize(path) > MAX_PLAIN_FB2_BYTES:
+        raise BookTooLarge('Файл .fb2 завеликий')
     with open(path, 'rb') as f:
-        return _parse_fb2_bytes(f.read(), img_dir)
+        return _parse_fb2_bytes(f.read(MAX_PLAIN_FB2_BYTES + 1), img_dir)
 
 
 def _parse_fb2_zip(path, img_dir=None):
-    with zipfile.ZipFile(path) as z:
+    with _open_zip(path) as z:
         for name in z.namelist():
             if name.lower().endswith('.fb2'):
-                return _parse_fb2_bytes(z.read(name), img_dir)
+                return _parse_fb2_bytes(_zread(z, name), img_dir)
     raise ValueError('В архіві немає .fb2 файлу')
 
 
@@ -544,13 +582,13 @@ def guess_ext(path):
         with open(path, 'rb') as f:
             head = f.read(4096)
         if head[:2] == b'PK':
-            with zipfile.ZipFile(path) as z:
+            with _open_zip(path) as z:
                 names = [n.lower() for n in z.namelist()]
             if 'meta-inf/container.xml' in names:
                 return '.epub'
             return '.zip' if any(n.endswith('.fb2') for n in names) else ''
         return '.fb2' if b'<FictionBook' in head else ''
-    except (OSError, zipfile.BadZipFile):
+    except (OSError, zipfile.BadZipFile, BookTooLarge):
         return ''
 
 
