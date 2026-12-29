@@ -5,7 +5,7 @@ Set-Location (Join-Path $PSScriptRoot '..')
 python -m venv .venv-build
 & .\.venv-build\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install "kivy[base]" plyer pyphen pyinstaller pillow
+pip install "kivy[base]==2.3.2" plyer==2.1.0 pyphen==0.19.0 pyinstaller==6.22.3 pillow==10.4.0
 pyinstaller --noconfirm --clean --name InkReader --windowed `
     --paths src --collect-submodules plyer `
     --add-data "src/icon.png;." --icon src/icon.png --exclude-module tkinter `

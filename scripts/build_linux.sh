@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 python3 -m venv .venv-build
 . .venv-build/bin/activate
 pip install --upgrade pip
-pip install kivy plyer pyphen pyinstaller
+pip install -r requirements.txt pyinstaller==6.22.3
 pyinstaller --noconfirm --clean --name InkReader --windowed \
     --paths src --collect-submodules plyer \
     --add-data src/icon.png:. --exclude-module tkinter \
