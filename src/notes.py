@@ -6,7 +6,10 @@
 Позиція — це (блок, зсув у тексті), а не номер сторінки, тому закладки й виділення
 переживають зміну шрифту, полів та розміру екрана.
 """
+import re
 import time
+
+import search
 
 INF = (float('inf'), 0)
 
@@ -118,6 +121,116 @@ def remove_highlight(entry, h):
 def hl_start(h):
     b, s, _e = h['seg'][0]
     return (b, s)
+
+
+# --------------------------------------------------------------------- міграція
+
+def _text_len(blocks):
+    return sum(len(t) for k, t in blocks if k in 'hpv')
+
+
+def pos_at_fraction(blocks, frac):
+    """(блок, зсув) на частці `frac` (0..1) довжини тексту книги."""
+    total = _text_len(blocks)
+    target = int(total * min(max(frac, 0.0), 1.0))
+    acc, last = 0, (0, 0)
+    for i, (k, t) in enumerate(blocks):
+        if k not in 'hpv':
+            continue
+        last = (i, 0)
+        if acc + len(t) > target:
+            return i, max(0, target - acc)
+        acc += len(t)
+    return last
+
+
+def _queries(txt):
+    """Початки уривка, від довшого до коротшого (різати доводиться по межі слова)."""
+    s = ' '.join((txt or '').replace('…', ' ').split())
+    out = []
+    for n in (60, 30, 16):
+        if len(s) < 8:
+            break
+        q = s[:n]
+        if len(s) > n and ' ' in q:
+            q = q.rsplit(' ', 1)[0]
+        if len(q) >= 6 and q not in out:
+            out.append(q)
+    return out
+
+
+def locate(blocks, txt, near):
+    """Знаходить у новому тексті місце за уривком. Серед збігів бере найближчий до блоку `near`.
+    Повертає {'b','o','e'} або None."""
+    for q in _queries(txt):
+        hits, _cut = search.find(blocks, q, limit=search.MAX_HITS)
+        if hits:
+            return min(hits, key=lambda h: abs(h['b'] - near))
+    return None
+
+
+def _line_pattern(line):
+    return re.compile(r'\s+'.join(re.escape(w) for w in line.split()), re.IGNORECASE)
+
+
+def _locate_highlight(blocks, txt, near):
+    """Нові сегменти виділення за його текстом (рядок = один абзац). None, якщо не знайдено."""
+    lines = [ln for ln in (txt or '').split('\n') if ln.strip()]
+    if not lines:
+        return None
+    first = locate(blocks, lines[0], near)
+    if not first:
+        return None
+    b0 = first['b']
+    m = _line_pattern(lines[0]).match(blocks[b0][1], first['o'])
+    segs = [[b0, first['o'], m.end() if m else first['e']]]
+    b = b0
+    for ln in lines[1:]:
+        pat = _line_pattern(ln)
+        for nb in range(b + 1, min(len(blocks), b + 20)):
+            if blocks[nb][0] in 'hpv':
+                m = pat.search(blocks[nb][1])
+                if m:
+                    segs.append([nb, m.start(), m.end()])
+                    b = nb
+                    break
+        else:
+            break                                    # далі не знайшлося: лишаємо те, що є
+    return segs
+
+
+def migrate(entry, blocks):
+    """Переносить позицію читання, закладки й виділення на нову нумерацію блоків (змінилась
+    нормалізація тексту). Місце шукаємо за збереженим уривком тексту; закладку без знайденого
+    уривка ставимо за відсотком книги, виділення без знайденого тексту прибираємо.
+    Повертає {'bm': [усього, не збережено], 'hl': [усього, не збережено]} для повідомлення."""
+    top = max(0, len(blocks) - 1)
+    pct = entry.get('pct', 0) or 0
+    entry['block'], entry['off'] = pos_at_fraction(blocks, pct / 100)
+    lost_bm = lost_hl = 0
+    old_bm, old_hl = list(entry.get('bm', ())), list(entry.get('hl', ()))
+    keep = []
+    for b in old_bm:
+        hit = locate(blocks, b.get('txt'), min(b.get('b', 0), top))
+        if hit:
+            b['b'], b['o'] = hit['b'], hit['o']
+        else:                                         # уривка не знайшли: за відсотком книги
+            b['b'], b['o'] = pos_at_fraction(blocks, (b.get('pct', 0) or 0) / 100)
+            lost_bm += 1
+        keep.append(b)
+    keep.sort(key=lambda x: (x['b'], x['o']))
+    entry['bm'] = keep
+    kept = []
+    for h in old_hl:
+        segs = _locate_highlight(blocks, h.get('txt'), min(h['seg'][0][0] if h.get('seg') else 0, top))
+        if segs:
+            h['seg'] = segs
+            kept.append(h)
+        else:
+            lost_hl += 1
+    kept.sort(key=lambda x: (x['seg'][0][0], x['seg'][0][1]))
+    entry['hl'] = kept
+    return {'bm': [len(old_bm), lost_bm], 'hl': [len(old_hl), lost_hl]}
 
 
 # ----------------------------------------------------------------------- експорт

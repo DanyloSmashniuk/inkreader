@@ -4,7 +4,6 @@
 переноси слів — hyph.py. Екрани: library.py, reader.py (меню, налаштування, жести — у сусідніх модулях);
 тут — застосунок: стан, список книг, вікно. Android-код — у android_support.py.
 """
-import json
 import logging
 import os
 import shutil
@@ -22,6 +21,8 @@ from kivy.uix.screenmanager import NoTransition, ScreenManager
 from kivy.utils import platform
 
 import fonts
+import notes
+import statefile
 from android_support import AndroidMixin
 from book_loader import SUPPORTED_EXTS, load_book
 from config import DATA_VERSION, DEFAULT_PREFS, VIEWS, palette
@@ -68,6 +69,11 @@ class InkReaderApp(AndroidMixin, App):
         return self.sm
 
     def on_start(self):
+        if getattr(self, '_state_lost', False):
+            Clock.schedule_once(lambda dt: self.message(
+                'Не вдалося прочитати збережені дані',
+                'Бібліотеку створено заново. Пошкоджені файли збережено поруч зі state.json '
+                '(з розширенням .corrupt).'), 0.5)
         files = [a for a in sys.argv[1:] if a.lower().endswith(SUPPORTED_EXTS) and os.path.isfile(a)]
         if files:                                  # «Відкрити за допомогою» з файлового менеджера
             Clock.schedule_once(lambda dt: self.open_path(files[0]), 0.3)
@@ -83,29 +89,48 @@ class InkReaderApp(AndroidMixin, App):
 
     # ---------- стан
     def _load_state(self):
+        data, source = statefile.load(self.state_path)
+        if source == 'corrupt':
+            log.warning('стан не прочитано (ні основний файл, ні копія), починаємо з нуля')
+            self._state_lost = True          # скажемо користувачеві, коли з'явиться вікно (on_start)
         try:
-            with open(self.state_path, encoding='utf-8') as f:
-                data = json.load(f)
-            saved = data.get('prefs', {})
-            self.prefs.update(saved)
-            if 'counter' not in saved:                 # раніше було «за книгою» чи «умовні»
-                self.prefs['counter'] = 'book' if saved.get('book_pages', True) else 'conv'
-            self.library = [e for e in data.get('library', []) if os.path.exists(e['path'])]
-        except FileNotFoundError:
-            pass                                       # перший запуск
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-            log.warning('стан не прочитано, починаємо з нуля: %s', e)
+            if data is not None:
+                saved = data.get('prefs', {})
+                self.prefs.update(saved)
+                if 'counter' not in saved:                 # раніше було «за книгою» чи «умовні»
+                    self.prefs['counter'] = 'book' if saved.get('book_pages', True) else 'conv'
+                self.library = [e for e in data.get('library', []) if os.path.exists(e['path'])]
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning('стан має неправильну будову, починаємо з нуля: %s', e)
+            self.library = []
         if self.prefs.get('theme') in ('paper', 'eink', 'night'):    # старі версії
             self.prefs['theme'] = 'dark' if self.prefs['theme'] == 'night' else 'light'
             self.prefs['eink'] = True
         for k, v in DEFAULT_PREFS.items():
             self.prefs.setdefault(k, v)
+        # для злиття зі змінами іншого вікна: що було прочитано і яким був стан файлу
+        self._prefs_base = dict(self.prefs)
+        self._known = {e['path'] for e in self.library}
+        self._disk_sig = statefile.signature(self.state_path)
 
     def save_state(self):
         self.library.sort(key=lambda e: e.get('t', 0), reverse=True)
         try:
-            with open(self.state_path, 'w', encoding='utf-8') as f:
-                json.dump({'prefs': self.prefs, 'library': self.library}, f, ensure_ascii=False)
+            with statefile.locked(self.state_path):
+                prefs = self.prefs
+                if statefile.signature(self.state_path) != self._disk_sig:
+                    # файл змінив інший процес (друге вікно): зливаємо, а не затираємо
+                    try:
+                        disk, _src = statefile.load(self.state_path)
+                    except OSError:
+                        disk = None
+                    if disk:
+                        prefs = statefile.merge(disk, self.prefs, self._prefs_base, self.library, self._known)
+                        self.library.sort(key=lambda e: e.get('t', 0), reverse=True)
+                statefile.write(self.state_path, {'prefs': prefs, 'library': self.library})
+                self._disk_sig = statefile.signature(self.state_path)
+                self._prefs_base = dict(self.prefs)
+                self._known.update(e['path'] for e in self.library)
         except (OSError, TypeError, ValueError) as e:
             log.warning('стан не збережено: %s', e)
 
@@ -203,7 +228,7 @@ class InkReaderApp(AndroidMixin, App):
 
     def _picked(self, selection):
         if selection and selection[0]:
-            self.add_book(selection[0])
+            self.open_path(selection[0])        # книга, яка вже є в бібліотеці, просто відкривається
 
     def open_path(self, src):
         src = os.path.abspath(src)
@@ -250,9 +275,10 @@ class InkReaderApp(AndroidMixin, App):
             log.warning('не вдалося відкрити книгу %s: %s', entry['path'], e)
             self.message('Не вдалося відкрити книгу', str(e))
             return
+        stats = None
         if entry.get('v') != DATA_VERSION:      # нормалізація змінила нумерацію блоків
-            entry['block'], entry['off'], entry['pct'], entry['v'] = 0, 0, 0, DATA_VERSION
-            entry['bm'], entry['hl'] = [], []      # позиції закладок і виділень прив'язані до нумерації блоків
+            stats = notes.migrate(entry, book.blocks)
+            entry['v'] = DATA_VERSION
         if book.cover:
             entry['cover'] = book.cover
         entry['t'] = time.time()
@@ -260,6 +286,11 @@ class InkReaderApp(AndroidMixin, App):
         self.sm.current = 'reader'
         self.update_volume_grab()
         Window.clearcolor = self.colors[0]
+        if stats and (stats['bm'][1] or stats['hl'][1]):
+            self.message('Книгу оновлено до нової верстки',
+                         'Закладок за текстом знайдено %d з %d (решту поставлено приблизно за відсотком), '
+                         'виділень збережено %d з %d.' % (stats['bm'][0] - stats['bm'][1], stats['bm'][0],
+                                                          stats['hl'][0] - stats['hl'][1], stats['hl'][0]))
 
     def remove_entry(self, entry):
         if entry in self.library:
