@@ -50,3 +50,21 @@ def test_context_is_trimmed_with_ellipses():
 def test_limit_truncates():
     hits, cut = search.find([('p', 'аб ' * 500)], 'аб', limit=10)
     assert len(hits) == 10 and cut
+
+
+def test_apostrophes_are_interchangeable():
+    text = 'Маленький м’яч покотився, а м\'ячик ні. І ще ʼ м`яч.'
+    blocks = [('p', text)]
+    want = [text.index('м’яч'), text.index("м'ячик"), text.index('м`яч')]
+    for q in ("м'яч", 'м’яч', 'мʼяч', 'М`ЯЧ'):
+        hits, _ = search.find(blocks, q)
+        assert [h['o'] for h in hits] == want, q
+    hits, _ = search.find(blocks, "м’ячик")                 # інший апостроф у запиті, ніж у тексті
+    assert len(hits) == 1 and hits[0]['m'] == "м'ячик"
+
+
+def test_whole_word_includes_inner_apostrophe_but_not_quotes():
+    blocks = [('p', "слово «м’яч» і 'п’ять' та п'ять")]
+    h = search.find(blocks, 'яч')[0][0]
+    assert h['m'] == 'м’яч'                      # слово ціле, лапки не підхоплено
+    assert [x['m'] for x in search.find(blocks, 'ять')[0]] == ['п’ять', "п'ять"]

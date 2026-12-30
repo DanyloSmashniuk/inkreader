@@ -545,6 +545,12 @@ def _parse_fb2_bytes(data, img_dir=None):
                 p = image_for(child)
                 if p:
                     book.blocks.append(('i', p))
+            elif name == 'table':
+                for row in child.iter():
+                    if _local(row.tag) == 'tr':          # рядок таблиці = абзац, комірки через « | »
+                        cells = [_norm(''.join(c.itertext())) for c in row
+                                 if _local(c.tag) in ('td', 'th')]
+                        add('p', ' | '.join(c for c in cells if c))
             elif name in ('epigraph', 'cite', 'poem', 'stanza', 'annotation'):
                 walk(child, depth)
 

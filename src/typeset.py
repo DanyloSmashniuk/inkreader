@@ -45,13 +45,18 @@ class Geometry:
         self.hyph = hyph
 
 
+JUSTIFY_MAX = 4.5       # у скільки разів пропуск може бути ширшим за звичайний, щоб рядок ще вирівнювався
+HYPH_STRETCH = 0.75     # переносимо слово, якщо інакше пропуски розтягнуться більше ніж на стільки (частки пропуску)
+HYPH_STRETCH_RUN = 1.8  # те саме після двох переносів поспіль (переносів поспіль не хочемо, але рваний рядок гірший)
+
+
 def justify_positions(words, widths, avail, space):
     """Зсуви слів у рядку, розтягнутому на ширину avail (надмірні пропуски не розтягуємо)."""
     n = len(words)
     gap = space
     if n > 1:
         g = (avail - sum(widths)) / (n - 1)
-        if space * 0.5 <= g <= space * 3.5:
+        if space * 0.5 <= g <= space * JUSTIFY_MAX:
             gap = g
     xs, x = [], 0.0
     for w in widths:
@@ -131,7 +136,7 @@ def typeset(blocks, chapters, img_sizes, geo, width):
             else:
                 # у скільки разів розтягнуться пробіли, якщо не переносити слово
                 stretch = (avail - cur_w) / nsp / sp if nsp else 9.0
-                limit = 0.85 if hyrun < 2 else 2.0
+                limit = HYPH_STRETCH if hyrun < 2 else HYPH_STRETCH_RUN
                 br = (best_break(text, a, b, heading, avail - cur_w - sp, hyph)
                       if stretch > limit else None)
                 if br:
@@ -263,8 +268,14 @@ def typeset(blocks, chapters, img_sizes, geo, width):
                 if row > 0 and rows - row < len(lines) + 4:  # заголовок + ≥2 рядки тексту
                     new_col()
                 gap()
-            for s, e, _hy in lines:
-                put(('t', bi, s, e, 'h', 2), 1, (bi, s))
+            i = 0
+            while i < len(lines):                            # заголовок довший за сторінку йде на кілька
+                if row >= rows:
+                    new_col()
+                take = min(len(lines) - i, rows - row)
+                for s, e, _hy in lines[i:i + take]:
+                    put(('t', bi, s, e, 'h', 2), 1, (bi, s))
+                i += take
             gap()
         elif kind == 'v':                                    # рядок вірша: без відступу й вирівнювання
             place_par(bi, wrap(text, False, 0, False), 'p', False)

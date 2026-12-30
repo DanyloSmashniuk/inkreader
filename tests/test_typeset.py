@@ -66,3 +66,28 @@ def test_text_is_not_lost_and_positions_do_not_decrease():
     seen = {bi for p in pages for bi in page_blocks(p)}
     assert seen == set(range(len(blocks)))
     assert pos == sorted(pos)
+
+
+def test_heading_longer_than_page_is_split_not_overflowing():
+    title = ' '.join('Слово%d' % i for i in range(120))          # кілька десятків рядків
+    blocks = [('p', LOREM), ('h', title), ('p', LOREM)]
+    pages, pos = layout(blocks, {}, rows=10)
+    seen = ''
+    for pg in pages:
+        assert all(r + 1 <= 10 for _c, r, it in pg if it[0] == 't'), 'рядок поза сторінкою'
+        assert max((r for _c, r, _it in pg), default=0) < 10
+    for pg in pages:
+        for _c, _r, it in pg:
+            if it[0] == 't' and it[1] == 1:
+                seen += blocks[1][1][it[2]:it[3]] + ' '
+    assert seen.split() == title.split()                          # жодного слова не загублено
+    assert len([pg for pg in pages if any(it[1] == 1 for _c, _r, it in pg)]) >= 2
+
+
+def test_justify_positions_accepts_wider_gaps_but_not_huge_ones():
+    from typeset import justify_positions
+    words, widths = ['а', 'б', 'в'], [10.0, 10.0, 10.0]
+    xs = justify_positions(words, widths, 30 + 2 * 4.0 * 6, 6.0)         # пропуск у 4 рази ширший за звичайний
+    assert xs[1] - xs[0] == 10 + 24.0
+    xs = justify_positions(words, widths, 30 + 2 * 7.0 * 6, 6.0)         # у 7 разів: не вирівнюємо
+    assert xs[1] - xs[0] == 10 + 6.0

@@ -2,13 +2,16 @@
 import re
 
 MIN_LEN = 2
+# Різні апострофи (’ ʼ ‘ ` ´ ′) однакові для пошуку: «м'яч» знаходить «м’яч». Заміна символ у символ,
+# тому зсуви в тексті не змінюються.
+_APOS = str.maketrans({'’': "'", 'ʼ': "'", '‘': "'", '`': "'", '´': "'", '′': "'", '＇': "'"})
 MAX_HITS = 200
 CTX_BEFORE = 36
 CTX_AFTER = 64
 
 
 def normalize_query(q):
-    return ' '.join((q or '').split())
+    return ' '.join((q or '').translate(_APOS).split())
 
 
 def _flat(text, start, end):
@@ -17,6 +20,15 @@ def _flat(text, start, end):
     if not s.strip():
         return ' ' if s else ''
     return (' ' if s[0].isspace() else '') + ' '.join(s.split()) + (' ' if s[-1].isspace() else '')
+
+
+def _word_char(text, i):
+    """Літера чи цифра; апостроф усередині слова (м’яч) теж є частиною слова."""
+    c = text[i]
+    if c.isalnum():
+        return True
+    return (c.translate(_APOS) == "'" and 0 < i < len(text) - 1
+            and text[i - 1].isalnum() and text[i + 1].isalnum())
 
 
 def find(blocks, query, limit=MAX_HITS):
@@ -34,14 +46,14 @@ def find(blocks, query, limit=MAX_HITS):
         if blk[0] not in 'hpv':
             continue
         text = blk[1]
-        for m in pat.finditer(text):
+        for m in pat.finditer(text.translate(_APOS)):
             if len(hits) >= limit:
                 return hits, True
             s, e = m.start(), m.end()
             ds, de = s, e                                    # виділяємо ціле слово (інакше рядок рветься посеред слова)
-            while ds > 0 and text[ds - 1].isalnum():
+            while ds > 0 and _word_char(text, ds - 1):
                 ds -= 1
-            while de < len(text) and text[de].isalnum():
+            while de < len(text) and _word_char(text, de):
                 de += 1
             pre = _flat(text, max(0, ds - CTX_BEFORE * 2), ds)
             if len(pre) > CTX_BEFORE:
