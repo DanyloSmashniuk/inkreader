@@ -120,13 +120,12 @@ def test_import_from_android_uri(app, fb2_path):
         def getLastPathSegment(self): return 'x'
 
     app._import_uri(Uri(), Activity())
-    tick()
-    assert len(app.library) == 1
+    assert _wait(lambda: len(app.library) == 1 and not app._opening)   # розбір іде в потоці
     entry = app.library[0]
     assert entry['path'].endswith('.fb2') and entry['src'].startswith('uri:')
     app.sm.current = 'library'
     app._import_uri(Uri(), Activity())                    # повторно: той самий запис
-    tick()
+    assert _wait(lambda: app.sm.current == 'reader')
     assert len(app.library) == 1 and app.sm.current == 'reader'
 
 
