@@ -79,6 +79,19 @@ if python3 "$ROOT/scripts/changelog.py" "$VERSION" --check 2>/dev/null; then
 else
   printf '\033[1;31m✗\033[0m У CHANGELOG.md немає розділу «## %s» (перейменуй «Не випущено» на «## %s (дата)»)\n' "$VERSION" "$VERSION"; PROBLEMS=1
 fi
+# Збірки мають відповідати коміту: файли, з яких збирають APK і архів, не повинні мати незакомічених змін.
+BUILD_INPUTS=(src assets scripts buildozer.spec requirements.txt requirements-dev.txt pyproject.toml)
+if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+  DIRTY="$(git -C "$ROOT" status --porcelain --untracked-files=all -- "${BUILD_INPUTS[@]}" 2>/dev/null || true)"
+  if [[ -n "$DIRTY" ]]; then
+    printf '\033[1;31m✗\033[0m Є незакомічені зміни у файлах збірки, тож APK і архів можуть не відповідати коміту:\n'
+    printf '%s\n' "$DIRTY" | head -n 10 | sed 's/^/    /'
+    printf '  Закоміть їх (apply-patches або git commit), перезбери APK і архів та запусти ще раз.\n'
+    PROBLEMS=1
+  else
+    printf '\033[1;32m✓\033[0m Файли збірки закомічені (%s)\n' "$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo '-')"
+  fi
+fi
 if (( PROBLEMS )) && [[ "${FORCE:-0}" != "1" ]]; then
   die "Є проблеми вище. Виправ їх або запусти з FORCE=1, якщо це свідомо."
 fi
@@ -145,6 +158,7 @@ fi
 git push -u origin "$BRANCH"
 
 say "Публікація релізу $TAG"
+BUILD_COMMIT="$(git rev-parse HEAD)"
 NOTES_FILE="$(mktemp)"
 cat > "$NOTES_FILE" <<NOTES
 InkReader $VERSION: читалка EPUB і FB2 з режимом «електронні чорнила».
@@ -159,13 +173,15 @@ ${NOTES_EXTRA:-}
 **Linux** (x86_64): розпакуйте \`InkReader-linux.tar.xz\` і запустіть \`./install.sh\`.
 **Windows**: \`InkReader-setup.exe\` з'являється серед файлів релізу за кілька хвилин після публікації.
 
+**Збірка:** із коміту \`${BUILD_COMMIT:0:12}\` (https://github.com/${REPO}/commit/${BUILD_COMMIT}).
+
 **Перевірка файлів:** контрольні суми SHA-256 лежать у \`SHA256SUMS\` (Android, Linux) і \`InkReader-setup.exe.sha256\` (Windows). Перевірка: \`sha256sum -c SHA256SUMS\`.
 NOTES
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   gh release upload "$TAG" "$RELEASE_DIR/InkReader.apk" "$RELEASE_DIR/InkReader-linux.tar.xz" "$RELEASE_DIR/SHA256SUMS" -R "$REPO" --clobber
 else
   gh release create "$TAG" "$RELEASE_DIR/InkReader.apk" "$RELEASE_DIR/InkReader-linux.tar.xz" "$RELEASE_DIR/SHA256SUMS" \
-    -R "$REPO" --title "InkReader $VERSION" --notes-file "$NOTES_FILE"
+    -R "$REPO" --target "$BUILD_COMMIT" --title "InkReader $VERSION" --notes-file "$NOTES_FILE"
 fi
 
 say "Увімкнення GitHub Pages із гілки main та папки /docs"
