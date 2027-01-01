@@ -166,7 +166,7 @@ class AndroidMixin:
         key = 'uri:%s:%s' % (name, size)
         for e in self.library:
             if e.get('src') == key and os.path.exists(e['path']):
-                self.open_entry(e)
+                self.open_entry(e, background=True)
                 return
         dst = os.path.join(self.books_dir, '%d_%s' % (int(time.time() * 1000), name))
         pfd = cr.openFileDescriptor(uri, 'r')
@@ -180,7 +180,7 @@ class AndroidMixin:
                 return
             os.rename(dst, dst + ext)
             dst += ext
-        self.add_book(dst, copied=True, key=key)
+        self.add_book(dst, copied=True, key=key, background=True)
 
     PICK_CODE = 7311
 

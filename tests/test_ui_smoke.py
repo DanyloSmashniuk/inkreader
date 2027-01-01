@@ -207,3 +207,36 @@ def test_swipe_row_tap_opens_and_short_drag_closes(shown, fb2_path, epub_path):
     _row2, x2, y2 = row_center(app, 1)
     drag(x2, y2, x2, y2, steps=1)                       # дотик по іншому рядку закриває перший
     assert not row.is_open and app.sm.current == 'library'     # і книгу не відкриває
+
+
+def _wait(cond, timeout=10):
+    import time
+
+    from kivy.clock import Clock
+    end = time.time() + timeout
+    while time.time() < end and not cond():
+        Clock.tick()
+        time.sleep(0.01)
+    return cond()
+
+
+def test_background_open_keeps_ui_alive(app, fb2_path):
+    app.add_book(fb2_path, background=True)
+    assert app.sm.current != 'reader' and app._opening       # розбір іде в потоці, інтерфейс не завис
+    app.add_book(fb2_path, background=True)                  # друге торкання ігнорується
+    assert _wait(lambda: app.sm.current == 'reader')
+    assert not app._opening and len(app.library) == 1
+
+
+def test_background_open_entry_and_error(app, fb2_path, tmp_path):
+    app.add_book(fb2_path)
+    app.show_library()
+    app.open_entry(app.library[0], background=True)
+    assert _wait(lambda: app.sm.current == 'reader')
+    bad = tmp_path / 'bad.epub'
+    bad.write_bytes(b'not a zip')
+    n = len(app.library)
+    app.add_book(str(bad), background=True)
+    assert _wait(lambda: not app._opening)
+    tick()
+    assert len(app.library) == n                              # помилка: повідомлення, книга не додана

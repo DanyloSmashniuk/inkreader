@@ -208,8 +208,16 @@ def test_app_two_windows_do_not_overwrite_each_other(app, fb2_path, tmp_path):
 
 
 def test_picking_same_file_three_times_gives_one_entry(app, fb2_path):
+    import time
+
+    from kivy.clock import Clock
     for _ in range(3):
         app._picked([fb2_path])
+        end = time.time() + 10
+        while app._opening and time.time() < end:       # розбір іде в потоці: дочекатися кінця
+            Clock.tick()
+            time.sleep(0.01)
+        Clock.tick()
     assert len(app.library) == 1
 
 

@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import sys
+import threading
 import time
 
 os.environ.setdefault('SDL_VIDEO_X11_WMCLASS', 'InkReader')   # збігається з StartupWMClass ярлика
@@ -234,11 +235,55 @@ class InkReaderApp(AndroidMixin, App):
         src = os.path.abspath(src)
         for e in self.library:
             if e.get('src') == src and os.path.exists(e['path']):
-                self.open_entry(e)
+                self.open_entry(e, background=True)
                 return
-        self.add_book(src)
+        self.add_book(src, background=True)
 
-    def add_book(self, src, copied=False, key=None):
+    _opening = False
+
+    def _load(self, path, done, background=False, title=''):
+        """Розбір книги. done(book, err) викликається завжди: одразу (background=False) або в головному
+        потоці після розбору в окремому — поки йде розбір, інтерфейс живий і показує «Відкриваю…»."""
+        def sync():
+            try:
+                done(load_book(path, self.cache_dir(path)), None)
+            except Exception as e:  # noqa: BLE001 — межа інтерфейсу: формат файлу довільний, показуємо причину
+                done(None, e)
+        if not background:
+            sync()
+            return
+        if self._opening:                       # друге торкання під час розбору ігноруємо
+            return
+        self._opening = True
+        cache = self.cache_dir(path)
+        shown = []
+
+        def show(_dt):
+            lbl = Label(text=title or os.path.basename(path), halign='center', valign='middle',
+                        color=self.colors[1])
+            lbl.bind(size=lambda w, sz: setattr(w, 'text_size', (sz[0] - dp(40), None)))
+            pop = self.make_popup('Відкриваю…', lbl, (0.88, 0.22))
+            shown.append(pop)
+            pop.open()
+        timer = Clock.schedule_once(show, 0.3)  # швидкі книги відкриваються без миготіння
+
+        def finish(book, err):
+            timer.cancel()
+            for pop in shown:
+                pop.dismiss()
+            self._opening = False
+            done(book, err)
+
+        def work():
+            book = err = None
+            try:
+                book = load_book(path, cache)
+            except Exception as e:  # noqa: BLE001 — див. вище
+                err = e
+            Clock.schedule_once(lambda _dt: finish(book, err), 0)
+        threading.Thread(target=work, daemon=True).start()
+
+    def add_book(self, src, copied=False, key=None, background=False):
         """copied=True: src уже лежить у теці застосунку (імпорт з content://), key — ідентифікатор для «src»."""
         if copied:
             dst = src
@@ -250,30 +295,34 @@ class InkReaderApp(AndroidMixin, App):
             except OSError as e:
                 log.warning('не вдалося скопіювати книгу, читаємо на місці: %s', e)
                 dst = src
-        try:
-            book = load_book(dst, self.cache_dir(dst))
-        except Exception as e:  # noqa: BLE001 — межа інтерфейсу: формат файлу довільний, показуємо причину
-            log.warning('не вдалося відкрити книгу %s: %s', dst, e)
-            if copied or dst != src:
-                try:
-                    os.remove(dst)
-                except OSError:
-                    pass
-            self.message('Не вдалося відкрити книгу', str(e))
-            return
-        entry = {'path': dst, 'title': book.title, 'author': book.author,
-                 'cover': book.cover, 'block': 0, 'off': 0, 'pct': 0,
-                 't': time.time(), 'v': DATA_VERSION, 'src': key or os.path.abspath(src)}
-        self.library.insert(0, entry)
-        self.save_state()
-        self.open_entry(entry, book)
 
-    def open_entry(self, entry, book=None):
-        try:
-            book = book or load_book(entry['path'], self.cache_dir(entry['path']))
-        except Exception as e:  # noqa: BLE001 — межа інтерфейсу: формат файлу довільний, показуємо причину
-            log.warning('не вдалося відкрити книгу %s: %s', entry['path'], e)
-            self.message('Не вдалося відкрити книгу', str(e))
+        def loaded(book, err):
+            if err is not None:
+                log.warning('не вдалося відкрити книгу %s: %s', dst, err)
+                if copied or dst != src:
+                    try:
+                        os.remove(dst)
+                    except OSError:
+                        pass
+                self.message('Не вдалося відкрити книгу', str(err))
+                return
+            entry = {'path': dst, 'title': book.title, 'author': book.author,
+                     'cover': book.cover, 'block': 0, 'off': 0, 'pct': 0,
+                     't': time.time(), 'v': DATA_VERSION, 'src': key or os.path.abspath(src)}
+            self.library.insert(0, entry)
+            self.save_state()
+            self.open_entry(entry, book)
+        self._load(dst, loaded, background, os.path.basename(src))
+
+    def open_entry(self, entry, book=None, background=False):
+        if book is None:
+            def loaded(b, err):
+                if err is not None:
+                    log.warning('не вдалося відкрити книгу %s: %s', entry['path'], err)
+                    self.message('Не вдалося відкрити книгу', str(err))
+                else:
+                    self.open_entry(entry, b)
+            self._load(entry['path'], loaded, background, entry.get('title', ''))
             return
         stats = None
         if entry.get('v') != DATA_VERSION:      # нормалізація змінила нумерацію блоків

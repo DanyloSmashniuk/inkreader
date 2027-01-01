@@ -178,7 +178,7 @@ class LibraryScreen(Screen):
         th = self._title_h(entry['title'], sp(17), dp(142))
         card_h = max(dp(124), dp(28) + dp(18) + th + dp(20) + dp(4) + dp(12))
         wrap = BoxLayout(size_hint_y=None, height=card_h + dp(16), padding=(dp(16), dp(6), dp(16), dp(10)))
-        card = _Card(fg, on_tap=lambda: self.app.open_entry(entry), orientation='horizontal',
+        card = _Card(fg, on_tap=lambda: self.app.open_entry(entry, background=True), orientation='horizontal',
                      padding=dp(14), spacing=dp(14))
         card.add_widget(self._cover(entry, fg, dp(64), dp(96)))
         col = BoxLayout(orientation='vertical', spacing=dp(4))
@@ -222,7 +222,7 @@ class LibraryScreen(Screen):
         prog.add_widget(num)
         col.add_widget(prog)
         content.add_widget(col)
-        return SwipeRow(content, on_tap=lambda: self.app.open_entry(entry),
+        return SwipeRow(content, on_tap=lambda: self.app.open_entry(entry, background=True),
                         on_delete=lambda: self.app.remove_entry(entry), colors=(bg, fg),
                         group=self.open_rows,
                         height=max(dp(100), dp(20) + th + dp(3) + dp(20) + dp(3) + dp(18)))
