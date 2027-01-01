@@ -74,6 +74,11 @@ if grep -q 'org.example' "$ROOT/buildozer.spec"; then
   printf '\033[1;33m!\033[0m package.domain = org.example (заглушка). Після публікації змінити буде не можна без втрати оновлень.\n'
 fi
 printf '\033[1;32m✓\033[0m Версія %s, тег %s\n' "$VERSION" "$TAG"
+if python3 "$ROOT/scripts/changelog.py" "$VERSION" --check 2>/dev/null; then
+  printf '\033[1;32m✓\033[0m CHANGELOG.md має розділ для %s\n' "$VERSION"
+else
+  printf '\033[1;31m✗\033[0m У CHANGELOG.md немає розділу «## %s» (перейменуй «Не випущено» на «## %s (дата)»)\n' "$VERSION" "$VERSION"; PROBLEMS=1
+fi
 if (( PROBLEMS )) && [[ "${FORCE:-0}" != "1" ]]; then
   die "Є проблеми вище. Виправ їх або запусти з FORCE=1, якщо це свідомо."
 fi
@@ -144,7 +149,9 @@ NOTES_FILE="$(mktemp)"
 cat > "$NOTES_FILE" <<NOTES
 InkReader $VERSION: читалка EPUB і FB2 з режимом «електронні чорнила».
 
-**Що нового:** Android-збірка тепер релізна й підписана власним ключем (дані застосунку недоступні через USB-налагодження), захист від архівних бомб при відкритті книг, прибрано зайвий дозвіл на доступ до пам'яті, зафіксовано версії збірки, до релізу додано контрольні суми SHA-256.
+**Що нового**
+
+$(python3 "$ROOT/scripts/changelog.py" "$VERSION" 2>/dev/null || echo "Детальний список змін у файлі CHANGELOG.md.")
 
 ${NOTES_EXTRA:-}
 
