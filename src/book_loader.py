@@ -16,6 +16,7 @@ import posixpath
 import re
 import struct
 import zipfile
+import zlib
 from html.parser import HTMLParser
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
@@ -529,8 +530,36 @@ def _parse_epub(path, img_dir=None):
 
 # ----------------------------------------------------------------- FB2
 
+_XML_DECL_ENC = re.compile(rb'^\s*<\?xml[^>]*?encoding\s*=\s*["\']([A-Za-z0-9._:-]+)["\']', re.I)
+_BAD_XML_BYTES = re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f]')
+
+
+def _fb2_root(data):
+    """XML книги FB2 з поблажками до типових вад файлів: кодування в декларації не збігається зі справжнім
+    (UTF-8 під виглядом windows-1251) і сторонні керівні символи в тексті."""
+    m = _XML_DECL_ENC.match(data[:300])
+    declared = m.group(1).decode('ascii').lower() if m else 'utf-8'
+    if declared.replace('_', '-') not in ('utf-8', 'utf8', 'utf-16', 'utf-32'):
+        try:
+            if any(b > 127 for b in data[:4096]):
+                data.decode('utf-8')                 # суворо: якщо це справді UTF-8, декларація бреше
+                return ET.fromstring(data, parser=ET.XMLParser(encoding='utf-8'))
+        except (UnicodeDecodeError, ET.ParseError, LookupError):
+            pass
+    try:
+        return ET.fromstring(data)
+    except ET.ParseError:
+        wide = data[:2] in (b'\xff\xfe', b'\xfe\xff') or data[:2] in (b'<\x00', b'\x00<')
+        if wide:
+            raise
+        clean = _BAD_XML_BYTES.sub(b' ', data)
+        if clean == data:
+            raise
+        return ET.fromstring(clean)
+
+
 def _parse_fb2_bytes(data, img_dir=None):
-    root = ET.fromstring(data)
+    root = _fb2_root(data)
     book = Book()
 
     binaries = {}
@@ -652,7 +681,39 @@ def guess_ext(path):
         return ''
 
 
+def _friendly(e):
+    """Зрозуміле користувачеві повідомлення замість технічної помилки бібліотеки; None — помилка невідома."""
+    if isinstance(e, zipfile.BadZipFile) or isinstance(e, (EOFError, zlib.error)):
+        return 'Файл пошкоджений або обірваний: це не справний архів EPUB/ZIP'
+    if isinstance(e, ET.ParseError):
+        return 'Файл пошкоджений: некоректний XML (%s)' % e
+    if isinstance(e, KeyError):
+        return 'Некоректний EPUB: в архіві немає потрібного файлу'
+    if isinstance(e, RuntimeError) and 'encrypted' in str(e).lower():
+        return 'Книга зашифрована паролем, відкрити її неможливо'
+    if isinstance(e, NotImplementedError):
+        return 'Непідтримуваний спосіб стиснення або шифрування в архіві'
+    if isinstance(e, RecursionError):
+        return 'Структура книги надто складна'
+    if isinstance(e, (LookupError, UnicodeError)):
+        return 'Невідоме або хибне кодування тексту книги'
+    return None
+
+
 def load_book(path, img_dir=None):
+    try:
+        return _load_book(path, img_dir)
+    except (ValueError, OSError):
+        raise                                   # ValueError (зокрема BookTooLarge) уже має зрозумілий текст
+    except Exception as e:  # noqa: BLE001 — будь-яка помилка розбору чужого файлу стає зрозумілим повідомленням
+        msg = _friendly(e)
+        if msg is None:
+            raise
+        log.warning('книгу %s не розібрано: %r', path, e)
+        raise ValueError(msg) from e
+
+
+def _load_book(path, img_dir=None):
     low = path.lower()
     if low.endswith('.epub'):
         book = _parse_epub(path, img_dir)
