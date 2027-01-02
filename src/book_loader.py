@@ -262,6 +262,37 @@ class _HtmlText(HTMLParser):
         self._flush()
 
 
+_ENC_DECL = re.compile(rb'''<\?xml[^>]*?encoding\s*=\s*["']([A-Za-z0-9._:-]+)["']''', re.I)
+_ENC_META = re.compile(rb'''charset\s*=\s*["']?([A-Za-z0-9._:-]+)''', re.I)
+
+
+def _decode_html(raw):
+    """Текст розділу EPUB: BOM, потім кодування з XML-декларації або <meta charset>, інакше UTF-8."""
+    boms = ((b'\xef\xbb\xbf', 'utf-8-sig'), (b'\xff\xfe\x00\x00', 'utf-32'), (b'\x00\x00\xfe\xff', 'utf-32'),
+            (b'\xff\xfe', 'utf-16'), (b'\xfe\xff', 'utf-16'))
+    enc = None
+    for bom, name in boms:
+        if raw.startswith(bom):
+            enc = name
+            break
+    if enc is None:
+        if raw[:4] == b'<\x00?\x00' or raw[:4] == b'<\x00h\x00':       # UTF-16 без BOM
+            enc = 'utf-16-le'
+        elif raw[:4] == b'\x00<\x00?' or raw[:4] == b'\x00<\x00h':
+            enc = 'utf-16-be'
+        else:
+            head = raw[:1024]
+            m = _ENC_DECL.search(head) or _ENC_META.search(head)
+            if m:
+                enc = m.group(1).decode('ascii')
+    if enc:
+        try:
+            return raw.decode(enc, errors='replace')
+        except LookupError:
+            pass                                                   # невідоме кодування: вважаємо UTF-8
+    return raw.decode('utf-8', errors='replace')
+
+
 def _zip_read(z, names, base, href):
     href = unquote(href.split('#')[0].split('?')[0])
     full = posixpath.normpath(posixpath.join(base, href))
@@ -438,7 +469,7 @@ def _parse_epub(path, img_dir=None):
             continue
         parser = _HtmlText()
         try:
-            parser.feed(raw.decode('utf-8', errors='replace'))
+            parser.feed(_decode_html(raw))
             parser.close()
         except (ValueError, AssertionError) as e:          # зламана розмітка: беремо, що встигло розібратись
             log.warning('помилка розбору %s: %s', full, e)

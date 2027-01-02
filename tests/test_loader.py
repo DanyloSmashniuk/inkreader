@@ -41,3 +41,35 @@ def test_fb2_tables_are_not_lost(tmp_path):
     import book_loader
     texts = [t for k, t in book_loader.load_book(str(p)).blocks if k == 'p']
     assert texts == ['Перед таблицею', 'Назва | Ціна', 'Яблука | 12', 'Груші', 'Після таблиці']
+
+
+def test_decode_html_encodings():
+    import book_loader as bl
+    txt = '<?xml version="1.0" encoding="%s"?><html><body><p>Привіт, світе</p></body></html>'
+    assert 'Привіт' in bl._decode_html((txt % 'utf-8').encode('utf-8'))
+    assert 'Привіт' in bl._decode_html(b'\xef\xbb\xbf' + (txt % 'utf-8').encode('utf-8'))
+    assert 'Привіт' in bl._decode_html((txt % 'utf-16').encode('utf-16'))              # з BOM
+    assert 'Привіт' in bl._decode_html((txt % 'utf-16').encode('utf-16-le'))           # без BOM
+    assert 'Привіт' in bl._decode_html((txt % 'utf-16').encode('utf-16-be'))
+    assert 'Привіт' in bl._decode_html((txt % 'windows-1251').encode('cp1251'))
+    meta = '<html><head><meta charset="windows-1251"></head><body><p>Привіт</p></body></html>'
+    assert 'Привіт' in bl._decode_html(meta.encode('cp1251'))
+    assert 'Привіт' in bl._decode_html((txt % 'nonsense').encode('utf-8'))             # невідоме — UTF-8
+
+
+def test_epub_in_utf16_opens(tmp_path):
+    import zipfile
+
+    import book_loader as bl
+    p = tmp_path / 'u16.epub'
+    with zipfile.ZipFile(p, 'w') as z:
+        z.writestr('META-INF/container.xml',
+                   '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                   '<rootfile full-path="o.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr('o.opf', '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+                   '<item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest>'
+                   '<spine><itemref idref="c"/></spine></package>')
+        z.writestr('c.xhtml', '<?xml version="1.0" encoding="UTF-16"?><html><body><p>Привіт, світе</p></body></html>'
+                   .encode('utf-16'))
+    book = bl.load_book(str(p))
+    assert any('Привіт, світе' in str(b) for b in book.blocks)
