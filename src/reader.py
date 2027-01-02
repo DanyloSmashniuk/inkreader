@@ -378,9 +378,15 @@ class ReaderScreen(GestureMixin, SelectionMixin, NotesMixin, SearchMixin, PrefsM
         """Повне оновлення, як в e-ink: чорний, потім білий спалах проти «привидів»."""
         bg = self.app.colors[0]
         self._flash_c.rgba = (0, 0, 0, 1) if bg[0] > 0.3 else (1, 1, 1, 1)
+        if self._flash.parent is not None:      # попередній спалах ще не прибрано (швидке гортання)
+            return
         self.root_f.add_widget(self._flash)
         Clock.schedule_once(lambda dt: setattr(self._flash_c, 'rgba', bg), 0.09)
-        Clock.schedule_once(lambda dt: self.root_f.remove_widget(self._flash), 0.16)
+        Clock.schedule_once(self._end_flash, 0.16)
+
+    def _end_flash(self, _dt=None):
+        if self._flash.parent is not None:
+            self._flash.parent.remove_widget(self._flash)
 
     def next_page(self):
         self._go(self.idx + 1)

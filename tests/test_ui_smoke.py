@@ -239,3 +239,18 @@ def test_background_open_entry_and_error(app, fb2_path, tmp_path):
     assert _wait(lambda: not app._opening)
     tick()
     assert len(app.library) == n                              # помилка: повідомлення, книга не додана
+
+
+def test_author_with_ampersand_shown_as_is(app, fb2_path):
+    from kivy.uix.label import Label
+    app.add_book(fb2_path)
+    app.library[0]['author'] = 'Ільф & Петров [x]'
+    app.show_library()
+    tick()
+
+    def walk(w):
+        yield w
+        for c in w.children:
+            yield from walk(c)
+    texts = [w.text for w in walk(app.library_screen) if isinstance(w, Label)]
+    assert 'Ільф & Петров [x]' in texts

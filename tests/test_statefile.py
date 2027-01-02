@@ -237,3 +237,20 @@ def test_open_entry_migrates_old_data_version_instead_of_wiping(app, fb2_path):
     assert e['v'] == config.DATA_VERSION
     assert [(b['b'], b['txt']) for b in e['bm']] == [(i, txt)]
     assert e['hl'] and e['hl'][0]['seg'][0][0] == i
+
+
+def test_other_window_theme_is_adopted_and_not_reverted(app, fb2_path):
+    """Вікно B ввімкнуло темну тему; два збереження у вікні A не повертають світлу."""
+    from test_ui_smoke import tick
+    app.add_book(fb2_path)
+    app.prefs['theme'] = 'light'
+    app.save_state()
+    disk, _ = sf.load(app.state_path)
+    disk['prefs']['theme'] = 'dark'
+    sf.write(app.state_path, disk)
+    app.prefs['margin'] = (app.prefs['margin'] + 1) % 3       # A змінює щось інше
+    app.save_state()
+    tick()
+    assert app.prefs['theme'] == 'dark'
+    app.save_state()                                           # друге збереження
+    assert sf.load(app.state_path)[0]['prefs']['theme'] == 'dark'

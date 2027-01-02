@@ -207,7 +207,7 @@ class LibraryScreen(Screen):
         th = self._title_h(entry['title'], sp(15), dp(100))
         title = Label(text=entry['title'], bold=True, color=fg, font_size=sp(15), halign='left',
                       valign='top', size_hint_y=None, height=th)
-        author = Label(text=escape_markup(entry.get('author') or '—'),
+        author = Label(text=entry.get('author') or '—',
                        color=(fg[0], fg[1], fg[2], 0.7), font_size=sp(13), halign='left',
                        valign='top', size_hint_y=None, height=dp(20), shorten=True)
         for lb in (title, author):

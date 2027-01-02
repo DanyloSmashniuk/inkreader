@@ -130,12 +130,29 @@ class InkReaderApp(AndroidMixin, App):
                         self.library.sort(key=lambda e: e.get('t', 0), reverse=True)
                 statefile.write(self.state_path, {'prefs': prefs, 'library': self.library})
                 self._disk_sig = statefile.signature(self.state_path)
+                if prefs is not self.prefs:
+                    # налаштування, змінені в іншому вікні, тепер і наші: інакше наступне збереження
+                    # відкотить їх назад; вигляд оновлюємо після збереження, а не всередині нього
+                    changed = {k for k, v in prefs.items() if self.prefs.get(k) != v}
+                    if changed:
+                        self.prefs.update(prefs)
+                        Clock.schedule_once(lambda _dt: self._adopt_prefs(changed), 0)
                 self._prefs_base = dict(self.prefs)
                 self._known.update(e['path'] for e in self.library)
         except (OSError, TypeError, ValueError) as e:
             log.warning('стан не збережено: %s', e)
 
     # ---------- вигляд
+    LAYOUT_PREFS = {'font', 'font_size', 'spacing', 'margin', 'bold', 'hyph', 'justify', 'counter'}
+
+    def _adopt_prefs(self, changed):
+        """Перемальовує екран після налаштувань, що прийшли від іншого вікна."""
+        self.restyle()
+        r = self.reader
+        if r.pages and changed & self.LAYOUT_PREFS:
+            r.relayout()
+        r._refresh_menu_labels()
+
     def restyle(self):
         Window.clearcolor = self.colors[0]
         self.library_screen.refresh()

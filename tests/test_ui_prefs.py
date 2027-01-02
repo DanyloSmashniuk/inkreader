@@ -376,3 +376,23 @@ def test_export_falls_back_to_app_folder_when_share_fails(reading, tmp_path, mon
     r.export_notes()
     files = list((tmp_path / 'exports').glob('*.md'))
     assert len(files) == 1 and 'Фрагмент' in files[0].read_text(encoding='utf-8')
+
+
+def test_fast_page_turns_with_flash_every_page(app, fb2_path):
+    """Режим «оновлення щоразу»: швидке гортання не падає на вже доданому спалаху."""
+    app.add_book(fb2_path)
+    app.prefs.update(eink=True, flash_every=1)
+    r = app.reader
+    r.paginate(r.cur_pos())
+    r._go(1)
+    r._go(2)                                                   # спалах ще на екрані
+    r._go(3)
+    assert r._flash.parent is r.root_f
+    import time
+
+    from kivy.clock import Clock
+    end = time.time() + 2
+    while r._flash.parent is not None and time.time() < end:
+        Clock.tick()
+        time.sleep(0.02)
+    assert r._flash.parent is None
