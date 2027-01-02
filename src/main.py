@@ -302,6 +302,13 @@ class InkReaderApp(AndroidMixin, App):
 
     def add_book(self, src, copied=False, key=None, background=False):
         """copied=True: src уже лежить у теці застосунку (імпорт з content://), key — ідентифікатор для «src»."""
+        if background and self._opening:        # інша книга ще розбирається: запит ігнорується, копії не лишаємо
+            if copied:
+                try:
+                    os.remove(src)
+                except OSError:
+                    pass
+            return
         if copied:
             dst = src
         else:

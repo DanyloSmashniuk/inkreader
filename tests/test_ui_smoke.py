@@ -254,3 +254,26 @@ def test_author_with_ampersand_shown_as_is(app, fb2_path):
             yield from walk(c)
     texts = [w.text for w in walk(app.library_screen) if isinstance(w, Label)]
     assert 'Ільф & Петров [x]' in texts
+
+
+def test_second_book_while_parsing_leaves_no_copy(app, fb2_path, epub_path):
+    import os
+    app.add_book(fb2_path, background=True)
+    assert app._opening
+    before = sorted(os.listdir(app.books_dir))
+    app.add_book(epub_path, background=True)                # ігнорується: жодної копії в books/
+    assert sorted(os.listdir(app.books_dir)) == before
+    assert _wait(lambda: app.sm.current == 'reader')
+    assert len(app.library) == 1 and len(os.listdir(app.books_dir)) == 1
+
+
+def test_imported_copy_removed_when_ignored(app, fb2_path, tmp_path):
+    import os
+    import shutil
+    app.add_book(fb2_path, background=True)
+    assert app._opening
+    extra = tmp_path / 'imported.fb2'
+    shutil.copy(fb2_path, extra)
+    app.add_book(str(extra), copied=True, key='uri:x', background=True)
+    assert not os.path.exists(extra)
+    assert _wait(lambda: app.sm.current == 'reader')
