@@ -277,3 +277,73 @@ def test_imported_copy_removed_when_ignored(app, fb2_path, tmp_path):
     app.add_book(str(extra), copied=True, key='uri:x', background=True)
     assert not os.path.exists(extra)
     assert _wait(lambda: app.sm.current == 'reader')
+
+
+def _fake_android(path, delay=0.0, fail=False, name='Книга'):
+    """Підставні Java-об'єкти для _import_uri: файл path віддається як content://, з затримкою delay."""
+    import time as _t
+
+    class Cur:
+        def moveToFirst(self): return True
+        def getColumnIndex(self, c): return {'_display_name': 0, '_size': 1}[c]
+        def getString(self, i): return name
+        def isNull(self, j): return False
+        def getLong(self, j): return os.path.getsize(path)
+        def close(self): pass
+
+    class Pfd:
+        def detachFd(self):
+            _t.sleep(delay)                                   # «повільна хмара»
+            if fail:
+                raise OSError('мережа зникла')
+            return os.open(path, os.O_RDONLY)
+
+    class Resolver:
+        def query(self, *a): return Cur()
+        def openFileDescriptor(self, uri, mode): return Pfd()
+
+    class Activity:
+        def getContentResolver(self): return Resolver()
+
+    class Uri:
+        def getLastPathSegment(self): return 'x'
+    return Uri(), Activity()
+
+
+def test_import_copy_runs_in_background(app, fb2_path):
+    """Повільне копіювання не блокує головний потік: інтерфейс відповідає, книга з'являється згодом."""
+    import time
+    uri, act = _fake_android(fb2_path, delay=0.4)
+    t0 = time.time()
+    app._import_uri(uri, act)
+    assert time.time() - t0 < 0.2              # повернулось одразу
+    assert app._opening and not app.library
+    tick()                                                   # цикл подій живий
+    assert _wait(lambda: len(app.library) == 1 and app.sm.current == 'reader', timeout=10)
+
+
+def test_import_second_while_copying_is_ignored(app, fb2_path, epub_path):
+    uri, act = _fake_android(fb2_path, delay=0.3)
+    app._import_uri(uri, act)
+    uri2, act2 = _fake_android(epub_path, name='Інша')
+    app._import_uri(uri2, act2)                              # ігнорується, копії немає
+    assert _wait(lambda: len(app.library) == 1 and not app._opening)
+    assert len(os.listdir(app.books_dir)) == 1
+
+
+def test_import_copy_error_leaves_no_file(app, fb2_path):
+    uri, act = _fake_android(fb2_path, fail=True)
+    app._import_uri(uri, act)
+    assert _wait(lambda: not app._opening)
+    tick()
+    assert not app.library and not os.listdir(app.books_dir)
+
+
+def test_import_unsupported_content_removed(app, tmp_path):
+    junk = tmp_path / 'junk.bin'
+    junk.write_bytes(b'\x00\x01\x02 not a book')
+    uri, act = _fake_android(str(junk))
+    app._import_uri(uri, act)
+    assert _wait(lambda: not app._opening)
+    tick()
+    assert not app.library and not os.listdir(app.books_dir)

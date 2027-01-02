@@ -258,47 +258,49 @@ class InkReaderApp(AndroidMixin, App):
 
     _opening = False
 
-    def _load(self, path, done, background=False, title=''):
-        """Розбір книги. done(book, err) викликається завжди: одразу (background=False) або в головному
-        потоці після розбору в окремому — поки йде розбір, інтерфейс живий і показує «Відкриваю…»."""
-        def sync():
-            try:
-                done(load_book(path, self.cache_dir(path)), None)
-            except Exception as e:  # noqa: BLE001 — межа інтерфейсу: формат файлу довільний, показуємо причину
-                done(None, e)
-        if not background:
-            sync()
-            return
-        if self._opening:                       # друге торкання під час розбору ігноруємо
-            return
+    def _run_bg(self, work, done, title, head='Відкриваю…'):
+        """work() виконується в окремому потоці, done(результат, помилка) — у головному. Поки триває робота,
+        інтерфейс живий і (якщо довше за 0,3 с) показує вікно «head»; друга така робота не стартує."""
         self._opening = True
-        cache = self.cache_dir(path)
         shown = []
 
         def show(_dt):
-            lbl = Label(text=title or os.path.basename(path), halign='center', valign='middle',
-                        color=self.colors[1])
+            lbl = Label(text=title, halign='center', valign='middle', color=self.colors[1])
             lbl.bind(size=lambda w, sz: setattr(w, 'text_size', (sz[0] - dp(40), None)))
-            pop = self.make_popup('Відкриваю…', lbl, (0.88, 0.22))
+            pop = self.make_popup(head, lbl, (0.88, 0.22))
             shown.append(pop)
             pop.open()
-        timer = Clock.schedule_once(show, 0.3)  # швидкі книги відкриваються без миготіння
+        timer = Clock.schedule_once(show, 0.3)  # швидка робота обходиться без миготіння
 
-        def finish(book, err):
+        def finish(result, err):
             timer.cancel()
             for pop in shown:
                 pop.dismiss()
             self._opening = False
-            done(book, err)
+            done(result, err)
 
-        def work():
-            book = err = None
+        def run():
+            result = err = None
             try:
-                book = load_book(path, cache)
-            except Exception as e:  # noqa: BLE001 — див. вище
+                result = work()
+            except Exception as e:  # noqa: BLE001 — межа інтерфейсу: причину покажемо користувачу
                 err = e
-            Clock.schedule_once(lambda _dt: finish(book, err), 0)
-        threading.Thread(target=work, daemon=True).start()
+            Clock.schedule_once(lambda _dt: finish(result, err), 0)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _load(self, path, done, background=False, title=''):
+        """Розбір книги. done(book, err) викликається завжди: одразу (background=False) або в головному
+        потоці після розбору в окремому — поки йде розбір, інтерфейс живий і показує «Відкриваю…»."""
+        cache = self.cache_dir(path)
+        if not background:
+            try:
+                done(load_book(path, cache), None)
+            except Exception as e:  # noqa: BLE001 — межа інтерфейсу: формат файлу довільний, показуємо причину
+                done(None, e)
+            return
+        if self._opening:                       # друге торкання під час розбору ігноруємо
+            return
+        self._run_bg(lambda: load_book(path, cache), done, title or os.path.basename(path))
 
     def add_book(self, src, copied=False, key=None, background=False):
         """copied=True: src уже лежить у теці застосунку (імпорт з content://), key — ідентифікатор для «src»."""

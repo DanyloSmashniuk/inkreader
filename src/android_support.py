@@ -168,19 +168,38 @@ class AndroidMixin:
             if e.get('src') == key and os.path.exists(e['path']):
                 self.open_entry(e, background=True)
                 return
+        if self._opening:                       # інша книга ще відкривається: не копіюємо
+            return
         dst = os.path.join(self.books_dir, '%d_%s' % (int(time.time() * 1000), name))
-        pfd = cr.openFileDescriptor(uri, 'r')
-        with os.fdopen(pfd.detachFd(), 'rb') as f, open(dst, 'wb') as out:
-            shutil.copyfileobj(f, out, 1 << 20)
-        if not dst.lower().endswith(SUPPORTED_EXTS):
-            ext = guess_ext(dst)
-            if not ext:
-                os.remove(dst)
-                self.message('Не вдалося відкрити книгу', 'Підтримуються лише EPUB та FB2')
+
+        def copy():
+            # великий файл (наприклад, із хмари) копіюється в окремому потоці, інтерфейс не завмирає
+            try:
+                pfd = cr.openFileDescriptor(uri, 'r')
+                with os.fdopen(pfd.detachFd(), 'rb') as f, open(dst, 'wb') as out:
+                    shutil.copyfileobj(f, out, 1 << 20)
+                final = dst
+                if not final.lower().endswith(SUPPORTED_EXTS):
+                    ext = guess_ext(final)
+                    if not ext:
+                        raise ValueError('Підтримуються лише EPUB та FB2')
+                    os.rename(final, final + ext)
+                    final += ext
+                return final
+            except BaseException:
+                try:
+                    os.remove(dst)
+                except OSError:
+                    pass
+                raise
+
+        def copied(final, err):
+            if err is not None:
+                log.warning('не вдалося скопіювати книгу: %s', err)
+                self.message('Не вдалося відкрити книгу', str(err) or repr(err))
                 return
-            os.rename(dst, dst + ext)
-            dst += ext
-        self.add_book(dst, copied=True, key=key, background=True)
+            self.add_book(final, copied=True, key=key, background=True)
+        self._run_bg(copy, copied, name, head='Копіюю книгу…')
 
     PICK_CODE = 7311
 
