@@ -14,12 +14,15 @@ ignore = [
     "B905",   # zip без strict — довжини свідомо однакові
 ]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/test_android_support.py" = ["F811"]    # фікстура app імпортується з test_ui_smoke
+
 [tool.coverage.run]
 source = ["src"]
 omit = ["src/fontdata.py"]      # fontdata.py — вбудований шрифт (base64), не код
 
 [tool.coverage.report]
-fail_under = 80
+fail_under = 85
 show_missing = true
 
 [tool.mypy]
