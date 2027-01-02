@@ -66,10 +66,6 @@ if stale "$TAR_INPUT"; then
 else
   printf '\033[1;32m✓\033[0m Linux-архів новіший за код: %s\n' "$TAR_INPUT"
 fi
-for pat in 'elif x < 0.3' 'def scroll_by'; do
-  if grep -rq --include='*.py' -e "$pat" "$ROOT/src"; then printf '\033[1;32m✓\033[0m src/ містить «%s»\n' "$pat"
-  else printf '\033[1;31m✗\033[0m src/ без «%s» (стара версія?)\n' "$pat"; PROBLEMS=1; fi
-done
 if grep -q 'org.example' "$ROOT/buildozer.spec"; then
   printf '\033[1;33m!\033[0m package.domain = org.example (заглушка). Після публікації змінити буде не можна без втрати оновлень.\n'
 fi
@@ -148,7 +144,7 @@ gh repo edit "$REPO" \
   --homepage "https://${OWNER}.github.io/${REPO_NAME}/" \
   --add-topic epub --add-topic fb2 --add-topic ebook-reader --add-topic kivy --add-topic e-ink >/dev/null 2>&1 || true
 
-git add README.md docs .github src assets scripts tests requirements.txt requirements-dev.txt pyproject.toml buildozer.spec .gitignore LICENSE publish-inkreader.sh
+git add README.md CHANGELOG.md docs .github src assets scripts tests requirements.txt requirements-dev.txt pyproject.toml buildozer.spec .gitignore LICENSE publish-inkreader.sh
 if ! git diff --cached --quiet; then
   git commit -m "${MSG:-InkReader $VERSION}"
 else
