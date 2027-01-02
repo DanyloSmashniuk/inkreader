@@ -2,9 +2,9 @@
 
 Код імпортує jnius/android лише всередині методів, тому модуль безпечно імпортується на ПК.
 """
+import hashlib
 import logging
 import os
-import shutil
 import time
 
 from kivy.clock import Clock
@@ -14,6 +14,14 @@ from kivy.metrics import dp
 from book_loader import SUPPORTED_EXTS, guess_ext
 
 log = logging.getLogger('inkreader')
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 class AndroidMixin:
@@ -144,9 +152,13 @@ class AndroidMixin:
             self.message('Не вдалося відкрити файл', repr(e))
 
     def _import_uri(self, uri, act):
-        """content://… → копія в теці застосунку → відкрити (з тим самим прогресом, якщо книга вже є)."""
+        """content://… → копія в теці застосунку → відкрити (з тим самим прогресом, якщо книга вже є).
+
+        Ідентифікує книгу вміст, а не ім'я з розміром: дві різні книги з однаковою назвою й розміром не
+        зливаються. Швидкий ключ (адреса + розмір + час зміни) лише економить повторне копіювання того
+        самого документа; остаточне рішення — за SHA-256 скопійованого файлу."""
         cr = act.getContentResolver()
-        name, size = None, -1
+        name, size, mtime = None, -1, None
         try:
             cur = cr.query(uri, None, None, None, None)
             if cur is not None:
@@ -158,34 +170,51 @@ class AndroidMixin:
                         j = cur.getColumnIndex('_size')
                         if j >= 0 and not cur.isNull(j):
                             size = cur.getLong(j)
+                        k = cur.getColumnIndex('last_modified')
+                        if k >= 0 and not cur.isNull(k):
+                            mtime = cur.getLong(k)
                 finally:
                     cur.close()
         except Exception as e:  # noqa: BLE001 — ім'я й розмір необов'язкові, jnius кидає різні винятки
             log.debug("не вдалося прочитати ім'я та розмір файлу: %s", e)
         name = os.path.basename(name or uri.getLastPathSegment() or 'book').replace(os.sep, '_')
-        key = 'uri:%s:%s' % (name, size)
-        for e in self.library:
-            if e.get('src') == key and os.path.exists(e['path']):
-                self.open_entry(e, background=True)
-                return
+        try:
+            addr = str(uri.toString())
+        except Exception:  # noqa: BLE001 — адреси може не бути: тоді лише перевірка за вмістом
+            addr = None
+        fast = 'uri|%s|%s|%s' % (addr, size, mtime) if addr and mtime is not None and size >= 0 else None
+        if fast:                                # той самий документ без змін: копіювати знову не треба
+            for e in self.library:
+                if e.get('uri_key') == fast and os.path.exists(e['path']):
+                    self.open_entry(e, background=True)
+                    return
         if self._opening:                       # інша книга ще відкривається: не копіюємо
             return
         dst = os.path.join(self.books_dir, '%d_%s' % (int(time.time() * 1000), name))
+        # книги попередніх версій мали ключ «ім'я+розмір»: звіряємо їх за вмістом, а не за ключем
+        legacy = [e['path'] for e in self.library if str(e.get('src', '')).startswith('uri:')
+                  and not e.get('uri_key')]
 
         def copy():
             # великий файл (наприклад, із хмари) копіюється в окремому потоці, інтерфейс не завмирає
             try:
+                h = hashlib.sha256()
                 pfd = cr.openFileDescriptor(uri, 'r')
                 with os.fdopen(pfd.detachFd(), 'rb') as f, open(dst, 'wb') as out:
-                    shutil.copyfileobj(f, out, 1 << 20)
-                final = dst
-                if not final.lower().endswith(SUPPORTED_EXTS):
-                    ext = guess_ext(final)
-                    if not ext:
-                        raise ValueError('Підтримуються лише EPUB та FB2')
-                    os.rename(final, final + ext)
-                    final += ext
-                return final
+                    while True:
+                        chunk = f.read(1 << 20)
+                        if not chunk:
+                            break
+                        h.update(chunk)
+                        out.write(chunk)
+                digest = h.hexdigest()
+                same = None                      # старий запис без хешу, що містить ті самі байти
+                total = os.path.getsize(dst)
+                for path in legacy:
+                    if os.path.exists(path) and os.path.getsize(path) == total and _sha256(path) == digest:
+                        same = path
+                        break
+                return dst, 'sha256:' + digest, same
             except BaseException:
                 try:
                     os.remove(dst)
@@ -193,12 +222,34 @@ class AndroidMixin:
                     pass
                 raise
 
-        def copied(final, err):
+        def copied(result, err):
             if err is not None:
                 log.warning('не вдалося скопіювати книгу: %s', err)
                 self.message('Не вдалося відкрити книгу', str(err) or repr(err))
                 return
-            self.add_book(final, copied=True, key=key, background=True)
+            tmp, key, same = result
+            for e in self.library:              # така сама книга вже є: нову копію викидаємо
+                if (e.get('src') == key or (same and e['path'] == same)) and os.path.exists(e['path']):
+                    e['src'] = key
+                    if fast:
+                        e['uri_key'] = fast
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                    self.open_entry(e, background=True)
+                    return
+            final = tmp
+            if not final.lower().endswith(SUPPORTED_EXTS):
+                ext = guess_ext(final)
+                if not ext:
+                    os.remove(final)
+                    self.message('Не вдалося відкрити книгу', 'Підтримуються лише EPUB та FB2')
+                    return
+                os.rename(final, final + ext)
+                final += ext
+            self.add_book(final, copied=True, key=key, background=True,
+                          extra={'uri_key': fast} if fast else None)
         self._run_bg(copy, copied, name, head='Копіюю книгу…')
 
     PICK_CODE = 7311

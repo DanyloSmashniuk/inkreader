@@ -302,8 +302,9 @@ class InkReaderApp(AndroidMixin, App):
             return
         self._run_bg(lambda: load_book(path, cache), done, title or os.path.basename(path))
 
-    def add_book(self, src, copied=False, key=None, background=False):
-        """copied=True: src уже лежить у теці застосунку (імпорт з content://), key — ідентифікатор для «src»."""
+    def add_book(self, src, copied=False, key=None, background=False, extra=None):
+        """copied=True: src уже лежить у теці застосунку (імпорт з content://), key — ідентифікатор для «src»,
+        extra — додаткові поля запису (наприклад, швидкий ключ content://)."""
         if background and self._opening:        # інша книга ще розбирається: запит ігнорується, копії не лишаємо
             if copied:
                 try:
@@ -335,6 +336,7 @@ class InkReaderApp(AndroidMixin, App):
             entry = {'path': dst, 'title': book.title, 'author': book.author,
                      'cover': book.cover, 'block': 0, 'off': 0, 'pct': 0,
                      't': time.time(), 'v': DATA_VERSION, 'src': key or os.path.abspath(src)}
+            entry.update(extra or {})
             self.library.insert(0, entry)
             self.save_state()
             self.open_entry(entry, book)

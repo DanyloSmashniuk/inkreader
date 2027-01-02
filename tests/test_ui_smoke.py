@@ -100,7 +100,7 @@ def test_import_from_android_uri(app, fb2_path):
     """Імпорт content:// через підставні Java-об'єкти: без дубліката, тип за вмістом."""
     class Cur:
         def moveToFirst(self): return True
-        def getColumnIndex(self, c): return {'_display_name': 0, '_size': 1}[c]
+        def getColumnIndex(self, c): return {'_display_name': 0, '_size': 1}.get(c, -1)
         def getString(self, i): return 'Нічна пошта'         # без розширення
         def isNull(self, j): return False
         def getLong(self, j): return os.path.getsize(fb2_path)
@@ -122,7 +122,7 @@ def test_import_from_android_uri(app, fb2_path):
     app._import_uri(Uri(), Activity())
     assert _wait(lambda: len(app.library) == 1 and not app._opening)   # розбір іде в потоці
     entry = app.library[0]
-    assert entry['path'].endswith('.fb2') and entry['src'].startswith('uri:')
+    assert entry['path'].endswith('.fb2') and entry['src'].startswith('sha256:')
     app.sm.current = 'library'
     app._import_uri(Uri(), Activity())                    # повторно: той самий запис
     assert _wait(lambda: app.sm.current == 'reader')
@@ -279,16 +279,21 @@ def test_imported_copy_removed_when_ignored(app, fb2_path, tmp_path):
     assert _wait(lambda: app.sm.current == 'reader')
 
 
-def _fake_android(path, delay=0.0, fail=False, name='Книга'):
-    """Підставні Java-об'єкти для _import_uri: файл path віддається як content://, з затримкою delay."""
+def _fake_android(path, delay=0.0, fail=False, name='Книга', addr=None, mtime=None, opened=None):
+    """Підставні Java-об'єкти для _import_uri: файл path віддається як content://, з затримкою delay.
+    addr/mtime — адреса документа й час зміни (для швидкого ключа), opened — список, куди пишеться кожне читання."""
     import time as _t
 
     class Cur:
         def moveToFirst(self): return True
-        def getColumnIndex(self, c): return {'_display_name': 0, '_size': 1}[c]
+        def getColumnIndex(self, c):
+            cols = {'_display_name': 0, '_size': 1}
+            if mtime is not None:
+                cols['last_modified'] = 2
+            return cols.get(c, -1)
         def getString(self, i): return name
         def isNull(self, j): return False
-        def getLong(self, j): return os.path.getsize(path)
+        def getLong(self, j): return mtime if j == 2 else os.path.getsize(path)
         def close(self): pass
 
     class Pfd:
@@ -296,6 +301,8 @@ def _fake_android(path, delay=0.0, fail=False, name='Книга'):
             _t.sleep(delay)                                   # «повільна хмара»
             if fail:
                 raise OSError('мережа зникла')
+            if opened is not None:
+                opened.append(path)
             return os.open(path, os.O_RDONLY)
 
     class Resolver:
@@ -307,6 +314,10 @@ def _fake_android(path, delay=0.0, fail=False, name='Книга'):
 
     class Uri:
         def getLastPathSegment(self): return 'x'
+        def toString(self):
+            if addr is None:
+                raise AttributeError('toString')
+            return addr
     return Uri(), Activity()
 
 
@@ -347,3 +358,82 @@ def test_import_unsupported_content_removed(app, tmp_path):
     assert _wait(lambda: not app._opening)
     tick()
     assert not app.library and not os.listdir(app.books_dir)
+
+
+def _same_size_books(tmp_path):
+    """Два різних FB2 з однаковою назвою файлу й розміром у байтах (відрізняється лише один символ)."""
+    a = tmp_path / 'a'
+    b = tmp_path / 'b'
+    a.mkdir()
+    b.mkdir()
+    body = ('<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">'
+            '<description><title-info><author><first-name>A</first-name><last-name>B</last-name></author>'
+            '<book-title>Книга %s</book-title><lang>uk</lang></title-info></description>'
+            '<body><section><p>Текст книги %s</p></section></body></FictionBook>')
+    pa, pb = a / 'book.fb2', b / 'book.fb2'
+    pa.write_text(body % ('1', 'один'), encoding='utf-8')
+    pb.write_text(body % ('2', 'двоє'), encoding='utf-8')
+    assert pa.stat().st_size == pb.stat().st_size and pa.read_bytes() != pb.read_bytes()
+    return str(pa), str(pb)
+
+
+def test_two_different_books_same_name_and_size_stay_separate(app, tmp_path):
+    """Регресія: ключ «ім'я+розмір» зливав різні книги в одну."""
+    pa, pb = _same_size_books(tmp_path)
+    ua, acta = _fake_android(pa, name='book.fb2')
+    app._import_uri(ua, acta)
+    assert _wait(lambda: len(app.library) == 1 and not app._opening)
+    ub, actb = _fake_android(pb, name='book.fb2')
+    app._import_uri(ub, actb)
+    assert _wait(lambda: len(app.library) == 2 and not app._opening)
+    assert {e['title'] for e in app.library} == {'Книга 1', 'Книга 2'}
+    assert len({e['path'] for e in app.library}) == 2 and len(os.listdir(app.books_dir)) == 2
+
+
+def test_same_book_from_different_uris_is_one_entry(app, tmp_path):
+    pa, _ = _same_size_books(tmp_path)
+    u1, a1 = _fake_android(pa, name='book.fb2', addr='content://a/1', mtime=1)
+    app._import_uri(u1, a1)
+    assert _wait(lambda: len(app.library) == 1 and not app._opening)
+    u2, a2 = _fake_android(pa, name='book (1).fb2', addr='content://b/2', mtime=9)   # інший документ, ті самі байти
+    app._import_uri(u2, a2)
+    assert _wait(lambda: app.sm.current == 'reader' and not app._opening)
+    assert len(app.library) == 1 and len(os.listdir(app.books_dir)) == 1
+
+
+def test_same_uri_unchanged_is_not_copied_again(app, tmp_path):
+    pa, _ = _same_size_books(tmp_path)
+    opened = []
+    u, a = _fake_android(pa, addr='content://docs/42', mtime=5, opened=opened)
+    app._import_uri(u, a)
+    assert _wait(lambda: len(app.library) == 1 and not app._opening)
+    app.sm.current = 'library'
+    app._import_uri(u, a)                                    # той самий документ, час зміни той самий
+    assert _wait(lambda: app.sm.current == 'reader')
+    assert len(opened) == 1 and len(app.library) == 1
+
+
+def test_same_uri_modified_is_checked_by_content(app, tmp_path):
+    pa, pb = _same_size_books(tmp_path)
+    u, a = _fake_android(pa, addr='content://docs/42', mtime=5)
+    app._import_uri(u, a)
+    assert _wait(lambda: len(app.library) == 1 and not app._opening)
+    u2, a2 = _fake_android(pb, addr='content://docs/42', mtime=6)   # документ змінили: інший вміст
+    app._import_uri(u2, a2)
+    assert _wait(lambda: len(app.library) == 2 and not app._opening)
+
+
+def test_legacy_name_size_entry_matched_by_content(app, tmp_path):
+    """Запис зі старим ключем uri:ім'я:розмір: та сама книга не дублюється, інша з тим самим ключем — додається."""
+    pa, pb = _same_size_books(tmp_path)
+    size = os.path.getsize(pa)
+    app.add_book(pa)
+    app.library[0]['src'] = 'uri:book.fb2:%d' % size          # як у версіях до 0.2.4
+    app.sm.current = 'library'
+    u, a = _fake_android(pa, name='book.fb2')
+    app._import_uri(u, a)
+    assert _wait(lambda: app.sm.current == 'reader' and not app._opening)
+    assert len(app.library) == 1 and app.library[0]['src'].startswith('sha256:')
+    u2, a2 = _fake_android(pb, name='book.fb2')
+    app._import_uri(u2, a2)
+    assert _wait(lambda: len(app.library) == 2 and not app._opening)
