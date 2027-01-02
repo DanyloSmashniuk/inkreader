@@ -65,3 +65,42 @@ def test_epub_oversized_chapter_is_skipped_not_fatal(tmp_path, monkeypatch):
         bl.load_book(str(p))      # розділ пропускається, а не кладе застосунок
     except ValueError:
         pass                      # або чесна помилка «порожня книга»
+
+
+def _epub(tmp_path, spine_ids, chapters):
+    """Мінімальний EPUB: chapters — {id: текст}; spine_ids — порядок у spine (може повторюватись)."""
+    p = tmp_path / 'b.epub'
+    items = ''.join('<item id="%s" href="%s.xhtml" media-type="application/xhtml+xml"/>' % (i, i)
+                    for i in chapters)
+    refs = ''.join('<itemref idref="%s"/>' % i for i in spine_ids)
+    with zipfile.ZipFile(p, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('mimetype', 'application/epub+zip')
+        z.writestr('META-INF/container.xml',
+                   '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                   '<rootfile full-path="o.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        z.writestr('o.opf', '<package xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc='
+                   '"http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title></metadata><manifest>%s</manifest>'
+                   '<spine>%s</spine></package>' % (items, refs))
+        for i, text in chapters.items():
+            z.writestr('%s.xhtml' % i, '<html><body><p>%s</p></body></html>' % text)
+    return str(p)
+
+
+def test_repeated_spine_entries_read_once(tmp_path):
+    path = _epub(tmp_path, ['c1'] * 60, {'c1': 'Один розділ у spine шістдесят разів'})
+    book = bl.load_book(path)
+    assert sum('Один розділ' in str(b) for b in book.blocks) == 1
+
+
+def test_total_size_limit_stops_book(tmp_path, monkeypatch):
+    monkeypatch.setattr(bl, 'MAX_TOTAL_BYTES', 3000)
+    chapters = {'c%d' % i: ('Текст %d ' % i) * 200 for i in range(10)}
+    path = _epub(tmp_path, list(chapters), chapters)
+    with pytest.raises(bl.BookBudgetExceeded):
+        bl.load_book(path)
+
+
+def test_total_limit_allows_normal_epub(tmp_path):
+    chapters = {'c%d' % i: 'Звичайний розділ %d' % i for i in range(5)}
+    book = bl.load_book(_epub(tmp_path, list(chapters), chapters))
+    assert len(book.blocks) == 5

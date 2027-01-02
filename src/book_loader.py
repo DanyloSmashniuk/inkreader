@@ -30,10 +30,15 @@ SUPPORTED_EXTS = ('.epub', '.fb2', '.zip')
 MAX_ENTRY_BYTES = 40 * 1024 * 1024     # один файл усередині архіву
 MAX_PLAIN_FB2_BYTES = 40 * 1024 * 1024  # звичайний (нестиснений) .fb2
 MAX_ZIP_ENTRIES = 20000                # кількість файлів в архіві
+MAX_TOTAL_BYTES = 200 * 1024 * 1024    # усі прочитані з архіву файли разом
 
 
 class BookTooLarge(ValueError):
     """Книга або її частина завелика для безпечного розбору."""
+
+
+class BookBudgetExceeded(BookTooLarge):
+    """Сумарний розмір прочитаного з архіву перевищив ліміт: розбір книги припиняється цілком."""
 
 
 def _zread(z, name, limit=None):
@@ -47,10 +52,20 @@ def _zread(z, name, limit=None):
     if info.file_size > limit:
         raise BookTooLarge(
             f'«{name}» завеликий ({info.file_size // (1024 * 1024)} МБ)')
+    budget = getattr(z, '_ink_budget', None)
+    if budget is not None and info.filename not in budget['seen']:
+        # кожен файл рахується один раз: той самий рисунок, згаданий багато разів, не «з'їдає» ліміт
+        if info.file_size > budget['left']:
+            raise BookBudgetExceeded('Книга завелика: усі файли в ній разом перевищують безпечний розмір')
     with z.open(info) as f:
         data = f.read(limit + 1)
     if len(data) > limit:
         raise BookTooLarge(f'«{name}» завеликий')
+    if budget is not None and info.filename not in budget['seen']:
+        budget['seen'].add(info.filename)
+        budget['left'] -= len(data)
+        if budget['left'] < 0:
+            raise BookBudgetExceeded('Книга завелика: усі файли в ній разом перевищують безпечний розмір')
     return data
 
 
@@ -59,6 +74,7 @@ def _open_zip(path):
     if len(z.infolist()) > MAX_ZIP_ENTRIES:
         z.close()
         raise BookTooLarge('В архіві забагато файлів')
+    z._ink_budget = {'left': MAX_TOTAL_BYTES, 'seen': set()}
     return z
 
 
@@ -252,6 +268,8 @@ def _zip_read(z, names, base, href):
     if full in names:
         try:
             return full, _zread(z, full)
+        except BookBudgetExceeded:
+            raise                                          # ліміт на всю книгу: не пропускаємо, а зупиняємось
         except (KeyError, OSError, RuntimeError, zipfile.BadZipFile,
                 BookTooLarge) as e:
             log.warning('не вдалося прочитати %s з архіву: %s', full, e)
@@ -403,6 +421,7 @@ def _parse_epub(path, img_dir=None):
     names = set(z.namelist())
     part = 0
     file_start, anchors, pb_raw = {}, {}, []
+    done_files = set()                  # той самий файл у spine кілька разів (або ще й під різними idref) читаємо раз
     for idref in spine:
         item = manifest.get(idref)
         if not item or not item[0]:
@@ -410,6 +429,10 @@ def _parse_epub(path, img_dir=None):
         href, mtype, _props = item
         if mtype and 'html' not in mtype and 'xml' not in mtype:
             continue
+        full = posixpath.normpath(posixpath.join(base, unquote(href.split('#')[0].split('?')[0])))
+        if full in done_files:
+            continue
+        done_files.add(full)
         full, raw = _zip_read(z, names, base, href)
         if raw is None:
             continue
