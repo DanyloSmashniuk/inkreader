@@ -1,7 +1,7 @@
 ; Інсталятор InkReader для Windows (Inno Setup 6). Збирається скриптом build_windows.ps1.
 ; Без прав адміністратора ставиться в профіль користувача; з правами адміністратора можна обрати встановлення для всіх.
 #ifndef AppVersion
-  #define AppVersion "0.2.2"
+  #define AppVersion "0.2.3"
 #endif
 
 [Setup]
